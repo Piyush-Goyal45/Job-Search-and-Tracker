@@ -1,15 +1,17 @@
 """Apply schema and seed. Usage: python seed.py public|test [--reset]"""
 import sys, csv, sqlite3, pathlib, re, json, datetime
 from db import connect, norm
+from psycopg import sql
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HOME = pathlib.Path.home() / "workspace"
 schema = sys.argv[1] if len(sys.argv) > 1 else "test"
 reset = "--reset" in sys.argv
+if reset and not re.fullmatch(r"test[a-z0-9_]*", schema):
+    sys.exit("Reset is permitted only for explicitly named test schemas")
 c = connect(schema)
 if reset:
-    if schema == "public": sys.exit("refusing to reset public")
     for t in ["events", "emails", "referrals", "resumes", "jobs", "companies", "meta"]:
-        c.execute(f"drop table if exists {t} cascade")
+        c.execute(sql.SQL("drop table if exists {}.{}").format(sql.Identifier(schema), sql.Identifier(t)))
 c.execute((ROOT / "db/schema.sql").read_text().replace("create extension if not exists pgcrypto;", ""))
 CSV = sorted(HOME.glob("slack-files/*vishal_job_matches_2026-12-05_v2.csv"))[-1]
 mi = sqlite3.connect(HOME / "linkedin_market_intel/data/03_aligned/market_intel.db")

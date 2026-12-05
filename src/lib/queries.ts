@@ -1,0 +1,52 @@
+import { sql } from "./db";
+
+export type JobRow = {
+  id: string; company: string; company_id: string | null; title: string; platform: string; url: string; apply_url: string | null;
+  location: string | null; work_mode: string | null; experience: string | null; match_pct: number | null; why_fit: string | null;
+  gaps: string | null; posted_at: string | null; applicants: number | null; easy_apply: boolean | null; is_open: boolean | null;
+  stage: string; priority: number | null; resume_plan: string | null; applied_at: string | null; follow_up_at: string | null;
+  notes: string | null; archived: boolean; created_by: string; created_at: string; updated_at: string;
+  resumes: { id: string; label: string; filename: string; created_at: string; base_score: number | null; tailored_score: number | null; reviewer_decision: string | null }[];
+  referrals: { id: string; name: string; title: string | null; linkedin_url: string | null; reason: string | null; message: string | null; status: string; sent_at: string | null }[];
+  new_emails: number;
+  email_count: number;
+};
+
+export async function listJobs(): Promise<JobRow[]> {
+  const rows = await sql`
+    select j.id, coalesce(c.name, '—') as company, j.company_id, j.title, j.platform, j.url, j.apply_url, j.location, j.work_mode,
+      j.experience, j.match_pct, j.why_fit, j.gaps, to_char(j.posted_at, 'YYYY-MM-DD') as posted_at, j.applicants, j.easy_apply, j.is_open,
+      j.stage, j.priority, j.resume_plan, j.applied_at, to_char(j.follow_up_at, 'YYYY-MM-DD') as follow_up_at, j.notes, j.archived,
+      j.created_by, j.created_at, j.updated_at,
+      coalesce((select json_agg(json_build_object('id', r.id, 'label', r.label, 'filename', r.filename, 'created_at', r.created_at,
+        'base_score', r.base_score, 'tailored_score', r.tailored_score, 'reviewer_decision', r.reviewer_decision) order by r.created_at desc)
+        from resumes r where r.job_id = j.id and r.is_current), '[]') as resumes,
+      coalesce((select json_agg(json_build_object('id', f.id, 'name', f.name, 'title', f.title, 'linkedin_url', f.linkedin_url,
+        'reason', f.reason, 'message', f.message, 'status', f.status, 'sent_at', f.sent_at) order by f.created_at)
+        from referrals f where f.job_id = j.id), '[]') as referrals,
+      (select count(*) from emails e where e.job_id = j.id and e.needs_review)::int as new_emails,
+      (select count(*) from emails e where e.job_id = j.id)::int as email_count
+    from jobs j left join companies c on c.id = j.company_id
+    order by j.archived, coalesce(j.priority, 9), j.created_at desc`;
+  return rows.map((r) => {
+    const o: Record<string, unknown> = { ...r };
+    for (const k of Object.keys(o)) if (o[k] instanceof Date) o[k] = (o[k] as Date).toISOString();
+    return o;
+  }) as unknown as JobRow[];
+}
+
+export async function getJobDetail(id: string) {
+  const [job] = await sql`select j.id, j.jd_text from jobs j where j.id = ${id}`;
+  if (!job) return null;
+  const emails = await sql`select id, from_addr, subject, snippet, received_at, kind, needs_review from emails where job_id = ${id} order by received_at desc nulls last`;
+  const events = await sql`select id::text, actor, type, detail, created_at from events where job_id = ${id} order by created_at desc limit 100`;
+  return { jd_text: job.jd_text as string | null, emails, events };
+}
+
+export async function unmatchedEmails() {
+  return sql`select id, from_addr, subject, snippet, received_at, kind from emails where job_id is null and needs_review order by received_at desc limit 50`;
+}
+
+export async function logEvent(jobId: string | null, type: string, detail: unknown, actor = "you") {
+  await sql`insert into events (job_id, actor, type, detail) values (${jobId}, ${actor}, ${type}, ${sql.json(detail as never)})`;
+}

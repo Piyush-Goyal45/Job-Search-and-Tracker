@@ -2,6 +2,7 @@ export const STAGES = [
   { key: "saved", label: "Saved", color: "bg-slate-100 text-slate-700 ring-slate-200", dot: "bg-slate-400" },
   { key: "tailoring", label: "Tailoring", color: "bg-amber-50 text-amber-800 ring-amber-200", dot: "bg-amber-500" },
   { key: "ready", label: "Ready to apply", color: "bg-emerald-50 text-emerald-800 ring-emerald-200", dot: "bg-emerald-500" },
+  { key: "blocked", label: "Couldn’t apply", color: "bg-orange-50 text-orange-800 ring-orange-200", dot: "bg-orange-500" },
   { key: "applied", label: "Applied", color: "bg-sky-50 text-sky-800 ring-sky-200", dot: "bg-sky-500" },
   { key: "screening", label: "Screening", color: "bg-violet-50 text-violet-800 ring-violet-200", dot: "bg-violet-500" },
   { key: "interview", label: "Interview", color: "bg-indigo-50 text-indigo-800 ring-indigo-200", dot: "bg-indigo-500" },

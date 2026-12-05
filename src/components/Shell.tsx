@@ -2,10 +2,25 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Briefcase, Download, KanbanSquare, LayoutDashboard, LogOut, Plus } from "lucide-react";
+import { Briefcase, CircleHelp, Download, MessageCircle, KanbanSquare, LayoutDashboard, LogOut, Plus } from "lucide-react";
+import { STAGES } from "@/lib/stages";
+import { Modal } from "./Modal";
 import { Button, cx } from "./ui";
 
-export function Shell({ children, onAdd }: { children: React.ReactNode; onAdd: () => void }) {
+export function Shell({ children, onAdd, slackThread }: { children: React.ReactNode; onAdd: () => void; slackThread?: string }) {
+  const [guide, setGuide] = useState(false);
+  const descriptions: Record<string, string> = {
+    saved: "Keep for later or review fit. This is outside the apply queue.",
+    tailoring: "A role-specific resume is being prepared or reviewed.",
+    ready: "The resume is ready. Apply on the listing, then mark it Applied.",
+    blocked: "You tried to apply but couldn’t submit. Add a reason and a retry date if useful.",
+    applied: "You submitted an application and are waiting for a response.",
+    screening: "An assessment, recruiter screen, or initial review is in progress.",
+    interview: "An interview is scheduled or in progress.",
+    offer: "The employer made an offer.",
+    rejected: "The employer declined or closed your application.",
+    ghosted: "You closed the application after getting no reply.",
+  };
   const path = usePathname();
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -34,7 +49,9 @@ export function Shell({ children, onAdd }: { children: React.ReactNode; onAdd: (
               </Link>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+            <button type="button" onClick={() => setGuide(true)} aria-label="Stage guide" title="Stage guide" className="inline-flex items-center gap-1 rounded-lg p-2 text-slate-600 hover:bg-slate-100"><CircleHelp className="size-4" /><span className="hidden lg:inline text-sm">Stages</span></button>
+            {slackThread && <a href={slackThread} target="_blank" rel="noreferrer" aria-label="Ask dot in Slack" title="Ask dot in Slack" className="inline-flex items-center gap-1 rounded-lg p-2 text-slate-600 hover:bg-slate-100"><MessageCircle className="size-4" /><span className="hidden lg:inline text-sm">Ask dot</span></a>}
             <a href="/api/export" className="hidden sm:inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100" title="Download everything (CSV + resume PDFs)">
               <Download className="size-4" />Export
             </a>
@@ -43,6 +60,9 @@ export function Shell({ children, onAdd }: { children: React.ReactNode; onAdd: (
           </div>
         </div>
       </header>
+      {guide && <Modal title="Stage guide" onClose={() => setGuide(false)}><dl className="space-y-2">
+        {STAGES.map((s) => <div key={s.key} className="grid gap-1 rounded-lg bg-slate-50 px-3 py-2 sm:grid-cols-[9rem_1fr]"><dt className="font-semibold text-sm">{s.label}</dt><dd className="text-sm text-slate-600">{descriptions[s.key]}</dd></div>)}
+      </dl></Modal>}
       <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6">{children}</main>
     </div>
   );

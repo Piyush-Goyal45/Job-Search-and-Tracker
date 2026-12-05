@@ -17,6 +17,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
 const Patch = z.object({
   stage: z.enum(STAGE_KEYS as [string, ...string[]]).optional(),
   follow_up_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  blocked_reason: z.string().trim().max(500).nullable().optional(),
   notes: z.string().max(20000).nullable().optional(),
   priority: z.number().int().min(1).max(9).nullable().optional(),
   archived: z.boolean().optional(),

@@ -4,6 +4,7 @@ import { AlarmClock, Archive, CheckCircle2, Inbox, Rocket, Search, Send, Sparkle
 import { STAGES, TERMINAL_STAGES } from "@/lib/stages";
 import { AddJobModal } from "./AddJobModal";
 import { Drawer } from "./Drawer";
+import { Inbox as JobInbox } from "./Inbox";
 import { JobTable } from "./JobTable";
 import { Shell } from "./Shell";
 import { cx, inputCls, relDay, todayIST } from "./ui";
@@ -15,13 +16,14 @@ const VIEWS = [
   { key: "active", label: "All active" },
   { key: "ready", label: "Ready to apply" },
   { key: "tailoring", label: "Tailoring" },
+  { key: "blocked", label: "Couldn’t apply" },
   { key: "applied", label: "Applied" },
   { key: "process", label: "In process" },
   { key: "closed", label: "Closed" },
   { key: "saved", label: "Saved" },
 ] as const;
 
-export function Home({ initial, unmatched }: { initial: JobRow[]; unmatched: number }) {
+export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; unmatched: number; slackThread?: string }) {
   const { jobs, reload, patchJob, patchReferral } = useJobs(initial);
   const [view, setView] = useState<string>("active");
   const [q, setQ] = useState("");
@@ -30,11 +32,13 @@ export function Home({ initial, unmatched }: { initial: JobRow[]; unmatched: num
   const [showArchived, setShowArchived] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [inbox, setInbox] = useState<"matched"|"unmatched"|null>(null);
+  const [unmatchedCount, setUnmatched] = useState(unmatched);
   const today = todayIST();
 
   const live = jobs.filter((j) => !j.archived);
   const due = live.filter((j) => j.follow_up_at && j.follow_up_at <= today && !TERMINAL_STAGES.includes(j.stage as never));
-  const newMail = live.reduce((a, j) => a + j.new_emails, 0) + unmatched;
+  const newMail = live.reduce((a, j) => a + j.new_emails, 0) + unmatchedCount;
   const toContact = live.filter((j) => ["tailoring", "ready", "saved"].includes(j.stage) && j.referrals.some((r) => r.status === "to_contact"));
   const stats = [
     { key: "ready", label: "Ready to apply", value: live.filter((j) => j.stage === "ready").length, icon: Rocket, tone: "text-emerald-600 bg-emerald-50" },
@@ -82,7 +86,7 @@ export function Home({ initial, unmatched }: { initial: JobRow[]; unmatched: num
   const open = jobs.find((j) => j.id === openId) ?? null;
 
   return (
-    <Shell onAdd={() => setAdding(true)}>
+    <Shell onAdd={() => setAdding(true)} slackThread={slackThread}>
       <div className="flex flex-wrap items-end justify-between gap-2 mb-5">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Today</h1>
@@ -92,18 +96,19 @@ export function Home({ initial, unmatched }: { initial: JobRow[]; unmatched: num
 
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5" data-testid="stats">
         {stats.map((s) => (
-          <button key={s.key} data-testid={`stat-${s.key}`} onClick={() => { setShowArchived(false); setView(s.key === "mail" ? "mail" : s.key); }}
+          <button key={s.key} data-testid={`stat-${s.key}`} onClick={() => { if (s.key === "mail") { setInbox(unmatchedCount ? "unmatched" : "matched"); return; } setShowArchived(false); setView(s.key); }}
             className={cx("text-left rounded-2xl bg-white p-4 ring-1 shadow-sm transition hover:shadow-md", view === s.key ? "ring-indigo-400" : "ring-slate-200")}>
             <div className="flex items-center justify-between">
               <span className="text-sm text-slate-500">{s.label}</span>
               <span className={cx("grid size-8 place-items-center rounded-lg", s.tone)}><s.icon className="size-4" /></span>
             </div>
             <p className="mt-2 text-3xl font-semibold tabular-nums" data-testid={`stat-${s.key}-value`}>{s.value}</p>
+            {s.key === "mail" && <span className="text-xs font-medium text-indigo-700">Open inbox · Check Gmail</span>}
           </button>
         ))}
       </section>
 
-      {(due.length > 0 || toContact.length > 0 || unmatched > 0) && (
+      {(due.length > 0 || toContact.length > 0 || unmatchedCount > 0) && (
         <section className="mb-5 rounded-2xl bg-gradient-to-r from-amber-50 to-rose-50 ring-1 ring-amber-200/70 p-4" data-testid="attention">
           <p className="text-sm font-semibold text-amber-900 mb-2">Needs attention</p>
           <div className="flex flex-wrap gap-2">
@@ -117,7 +122,7 @@ export function Home({ initial, unmatched }: { initial: JobRow[]; unmatched: num
                 <UserRound className="size-3.5" />Ask for a referral at {j.company}
               </button>
             ))}
-            {unmatched > 0 && <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium ring-1 ring-amber-200 text-amber-800"><Inbox className="size-3.5" />{unmatched} job email{unmatched > 1 ? "s" : ""} not matched to a company yet</span>}
+            {unmatchedCount > 0 && <button onClick={() => setInbox("unmatched")} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium ring-1 ring-amber-200 text-amber-800 hover:bg-amber-50"><Inbox className="size-3.5" />{unmatchedCount} job email{unmatchedCount > 1 ? "s" : ""} not matched to a company yet</button>}
           </div>
         </section>
       )}
@@ -157,6 +162,9 @@ export function Home({ initial, unmatched }: { initial: JobRow[]; unmatched: num
 
       <JobTable jobs={filtered} onOpen={setOpenId} onPatch={patchJob} onPatchReferral={patchReferral} />
 
+      {inbox && <JobInbox jobs={jobs} initialTab={inbox} onClose={() => setInbox(null)}
+        onChange={async (_,u) => { setUnmatched(u); await reload(); }}
+        onJob={(id) => { setInbox(null); setOpenId(id); }} />}
       {open && <Drawer job={open} onClose={() => setOpenId(null)} onPatch={patchJob} onPatchReferral={patchReferral} reload={reload} />}
       {adding && <AddJobModal onClose={() => setAdding(false)} onAdded={async (id) => { setAdding(false); await reload(); setShowArchived(false); setView("saved"); setOpenId(id); }} />}
     </Shell>

@@ -5,8 +5,9 @@ export type JobRow = {
   location: string | null; work_mode: string | null; experience: string | null; match_pct: number | null; why_fit: string | null;
   gaps: string | null; posted_at: string | null; applicants: number | null; easy_apply: boolean | null; is_open: boolean | null;
   stage: string; priority: number | null; resume_plan: string | null; applied_at: string | null; follow_up_at: string | null;
+  blocked_reason: string | null; salary_text: string | null; salary_source_url: string | null;
   notes: string | null; archived: boolean; created_by: string; created_at: string; updated_at: string;
-  resumes: { id: string; label: string; filename: string; created_at: string; base_score: number | null; tailored_score: number | null; reviewer_decision: string | null }[];
+  resumes: { id: string; label: string; filename: string; created_at: string; base_score: number | null; tailored_score: number | null; reviewer_decision: string | null; change_note: string | null }[];
   referrals: { id: string; name: string; title: string | null; linkedin_url: string | null; reason: string | null; message: string | null; status: string; sent_at: string | null }[];
   new_emails: number;
   email_count: number;
@@ -16,10 +17,15 @@ export async function listJobs(): Promise<JobRow[]> {
   const rows = await sql`
     select j.id, coalesce(c.name, '—') as company, j.company_id, j.title, j.platform, j.url, j.apply_url, j.location, j.work_mode,
       j.experience, j.match_pct, j.why_fit, j.gaps, to_char(j.posted_at, 'YYYY-MM-DD') as posted_at, j.applicants, j.easy_apply, j.is_open,
-      j.stage, j.priority, j.resume_plan, j.applied_at, to_char(j.follow_up_at, 'YYYY-MM-DD') as follow_up_at, j.notes, j.archived,
+      j.stage, j.blocked_reason, j.salary_text, j.salary_source_url, j.priority, j.resume_plan, j.applied_at, to_char(j.follow_up_at, 'YYYY-MM-DD') as follow_up_at, j.notes, j.archived,
       j.created_by, j.created_at, j.updated_at,
       coalesce((select json_agg(json_build_object('id', r.id, 'label', r.label, 'filename', r.filename, 'created_at', r.created_at,
-        'base_score', r.base_score, 'tailored_score', r.tailored_score, 'reviewer_decision', r.reviewer_decision) order by r.created_at desc)
+        'base_score', r.base_score, 'tailored_score', r.tailored_score, 'reviewer_decision', r.reviewer_decision, 'change_note',
+        case when r.label ilike 'Tailored resume%' then nullif(split_part(split_part(coalesce(r.report,''), '**Draft changes:** ', 2), E'\n', 1),'')
+        when r.label ilike 'Base resume after review%' and r.reviewer_decision = 'reject' then 'Original kept — the draft did not pass review.'
+        when r.label ilike 'Base resume after review%' then 'Original kept — the draft did not improve keyword coverage.'
+        when r.label ilike 'Base resume%' then 'Original kept — no tailoring needed.'
+        end) order by r.created_at desc)
         from resumes r where r.job_id = j.id and r.is_current), '[]') as resumes,
       coalesce((select json_agg(json_build_object('id', f.id, 'name', f.name, 'title', f.title, 'linkedin_url', f.linkedin_url,
         'reason', f.reason, 'message', f.message, 'status', f.status, 'sent_at', f.sent_at) order by f.created_at)

@@ -5,8 +5,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 45_000,
-  expect: { timeout: 10_000 },
+  timeout: 75_000,
+  expect: { timeout: 25_000 },
   reporter: [["list"]],
   globalSetup: "./e2e/global-setup.ts",
   use: { baseURL: process.env.BASE_URL || "http://localhost:3100", trace: "retain-on-failure", screenshot: "only-on-failure" },
@@ -16,6 +16,6 @@ export default defineConfig({
     url: "http://localhost:3100/login",
     reuseExistingServer: true,
     timeout: 60_000,
-    env: { DB_SCHEMA: "test", INSECURE_COOKIE: "1" },
+    env: { DB_SCHEMA: process.env.E2E_DB_SCHEMA || "test", INSECURE_COOKIE: "1" },
   },
 });

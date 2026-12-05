@@ -1,6 +1,7 @@
 import postgres from "postgres";
 
-const SCHEMA = (process.env.DB_SCHEMA || "public").replace(/[^a-z_]/g, "");
+const SCHEMA = process.env.DB_SCHEMA || "public";
+if (!/^[a-z][a-z0-9_]{0,62}$/.test(SCHEMA)) throw new Error("Invalid database schema");
 const g = globalThis as unknown as { __sql?: postgres.Sql };
 
 export const sql: postgres.Sql =
@@ -10,7 +11,7 @@ export const sql: postgres.Sql =
     max: 3,
     idle_timeout: 20,
     connect_timeout: 15,
-    connection: { search_path: `${SCHEMA},public` },
+    connection: { search_path: `${SCHEMA},pg_catalog` },
     types: { bigint: postgres.BigInt },
   }));
 

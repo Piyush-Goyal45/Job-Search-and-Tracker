@@ -14,7 +14,7 @@ export default defineConfig({
   webServer: process.env.BASE_URL ? undefined : {
     command: "npx next start -p 3100",
     url: "http://localhost:3100/login",
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 60_000,
     env: { DB_SCHEMA: process.env.E2E_DB_SCHEMA || "test", INSECURE_COOKIE: "1" },
   },

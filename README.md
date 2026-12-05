@@ -47,3 +47,7 @@ python worker/tests/test_gmail_rules.py
 - Set `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, and `SLACK_THREAD_URL` as server-only environment variables. After the new version is live and Gmail is verified, turn off the old Gmail polling schedule. The separate Slack follow-up summary does not read Gmail.
 - Before rolling out, apply `db/migrations/002-workflow.sql` in the deployed schema. This preserves all existing records. Run `worker/backfill_listing_salary.py` to preview, then `--apply` to fill missing salaries from the existing scrape.
 - On the next **user-requested** scrape, collect explicitly posted salary with currency, pay period and source URL where available. Store it in `jobs.salary_text` and `jobs.salary_source_url`; leave both empty if unverified. For shortlisted jobs, look for a verified current employee, attach their LinkedIn profile and write a short personalized draft in `referrals`. Leave unverified matches empty. Do not send drafts or schedule scraping.
+
+## Test database isolation
+
+Use a dedicated database for tests when available. Reset requires an explicit test-prefixed schema, qualifies every table name, and does not cascade. Worker and web database connections use only the selected schema and PostgreSQL’s system catalog, with no fallback to production. Never run a reset against the production schema.

@@ -1,0 +1,53 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { sql } from "@/lib/db";
+import { getJobDetail, logEvent } from "@/lib/queries";
+import { STAGE_KEYS, ACTIVE_STAGES } from "@/lib/stages";
+
+export const dynamic = "force-dynamic";
+const uuid = z.string().uuid();
+
+export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!uuid.safeParse(id).success) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const d = await getJobDetail(id);
+  return d ? NextResponse.json(d) : NextResponse.json({ error: "Not found" }, { status: 404 });
+}
+
+const Patch = z.object({
+  stage: z.enum(STAGE_KEYS as [string, ...string[]]).optional(),
+  follow_up_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  notes: z.string().max(20000).nullable().optional(),
+  priority: z.number().int().min(1).max(9).nullable().optional(),
+  archived: z.boolean().optional(),
+  title: z.string().trim().min(1).max(300).optional(),
+  location: z.string().max(200).nullable().optional(),
+  experience: z.string().max(50).nullable().optional(),
+  work_mode: z.string().max(50).nullable().optional(),
+  apply_url: z.string().url().nullable().optional(),
+  jd_text: z.string().max(60000).nullable().optional(),
+  applied_at: z.string().nullable().optional(),
+});
+
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!uuid.safeParse(id).success) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const parsed = Patch.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+  const d: Record<string, unknown> = { ...parsed.data };
+  const [cur] = await sql`select stage, applied_at, follow_up_at from jobs where id = ${id}`;
+  if (!cur) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (d.stage && d.stage !== cur.stage && ACTIVE_STAGES.includes(d.stage as never)) {
+    if (!cur.applied_at && d.applied_at === undefined) d.applied_at = new Date().toISOString();
+    if (d.stage === "applied" && !cur.follow_up_at && d.follow_up_at === undefined) {
+      const f = new Date(Date.now() + 7 * 864e5 + 5.5 * 36e5); d.follow_up_at = f.toISOString().slice(0, 10);
+    }
+  }
+  const keys = Object.keys(d);
+  if (!keys.length) return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
+  await sql`update jobs set ${sql(d as Record<string, never>, keys as never)}, updated_at = now() where id = ${id}`;
+  if (d.stage && d.stage !== cur.stage) await logEvent(id, "stage", { from: cur.stage, to: d.stage });
+  const other = keys.filter((k) => k !== "stage" && k !== "applied_at");
+  if (other.length) await logEvent(id, "edit", { fields: other, ...(d.archived !== undefined ? { archived: d.archived } : {}) });
+  return NextResponse.json({ ok: true, ...d });
+}

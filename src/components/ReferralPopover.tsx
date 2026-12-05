@@ -1,0 +1,80 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, ExternalLink, Send, UserRound, X } from "lucide-react";
+import type { JobRow } from "./useJobs";
+import { Button, copyText, cx, useToast } from "./ui";
+
+const STATUS_LABEL: Record<string, string> = { to_contact: "Not contacted", sent: "Message sent", replied: "Replied", referred: "Referred ✓", no_reply: "No reply" };
+
+export function ReferralButton({ job, onPatch, onOpenDrawer }: {
+  job: JobRow; onPatch: (refId: string, data: { status?: string }, msg?: string) => void; onOpenDrawer: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const toast = useToast();
+  const n = job.referrals.length;
+  const sent = job.referrals.some((r) => r.status !== "to_contact");
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+
+  return (
+    <div className="relative" ref={ref} onClick={(e) => e.stopPropagation()}>
+      <Button size="sm" variant="secondary" onClick={() => setOpen((o) => !o)} data-testid="referral-btn"
+        className={cx(n === 0 && "text-slate-400", sent && "ring-emerald-300 text-emerald-700")} title={n ? `${n} referral contact${n > 1 ? "s" : ""}` : "No referral contact yet"}>
+        <UserRound className="size-3.5" />{n ? n : "–"}
+      </Button>
+      {open && (
+        <div role="dialog" aria-label="Referral contacts" className="animate-fade-in absolute right-0 z-40 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl bg-white shadow-xl ring-1 ring-slate-200 p-3 text-left">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-sm font-semibold">Referrals at {job.company}</p>
+            <button onClick={() => setOpen(false)} className="p-1 rounded hover:bg-slate-100" aria-label="Close"><X className="size-4" /></button>
+          </div>
+          {n === 0 && (
+            <div className="text-sm text-slate-500 py-2">
+              No contact yet. Ask dot to find referrals for this company, or add someone yourself.
+              <div className="mt-2"><Button size="sm" onClick={() => { setOpen(false); onOpenDrawer(); }}>Add a contact</Button></div>
+            </div>
+          )}
+          <div className="space-y-3 max-h-[60vh] overflow-auto scrollbar-thin">
+            {job.referrals.map((r) => (
+              <div key={r.id} className="rounded-lg border border-slate-200 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold">{r.name}</p>
+                    {r.title && <p className="text-xs text-slate-500">{r.title}</p>}
+                  </div>
+                  {r.linkedin_url && (
+                    <a href={r.linkedin_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#0a66c2] hover:underline">
+                      Profile <ExternalLink className="size-3" />
+                    </a>
+                  )}
+                </div>
+                {r.reason && <p className="mt-1 text-xs text-slate-500 italic">{r.reason}</p>}
+                {r.message && <p className="mt-2 whitespace-pre-wrap rounded-md bg-slate-50 p-2 text-xs leading-relaxed text-slate-700" data-testid="referral-message">{r.message}</p>}
+                <div className="mt-2 flex items-center gap-2">
+                  {r.message && (
+                    <Button size="sm" variant="primary" data-testid="copy-referral" onClick={async () => {
+                      const ok = await copyText(r.message!);
+                      toast(ok ? "Message copied: paste it in LinkedIn" : "Couldn't copy", ok);
+                    }}><Copy className="size-3.5" />Copy message</Button>
+                  )}
+                  {r.status === "to_contact" ? (
+                    <Button size="sm" data-testid="mark-sent" onClick={() => onPatch(r.id, { status: "sent" }, `Marked as sent to ${r.name}`)}><Send className="size-3.5" />Mark sent</Button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><Check className="size-3.5" />{STATUS_LABEL[r.status]}</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

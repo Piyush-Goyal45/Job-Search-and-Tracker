@@ -1,0 +1,266 @@
+"use client";
+import { useEffect, useState } from "react";
+import { Archive, ArchiveRestore, ArrowUpRight, Copy, ExternalLink, FileDown, Loader2, Mail, Plus, Upload, X } from "lucide-react";
+import { STAGES } from "@/lib/stages";
+import type { JobRow } from "./useJobs";
+import { Button, copyText, cx, fmtDate, fmtDateTime, inputCls, MatchPill, PlatformBadge, StageBadge, stageSelectCls, useToast } from "./ui-extra";
+
+type Detail = {
+  jd_text: string | null;
+  emails: { id: string; from_addr: string; subject: string; snippet: string; received_at: string; kind: string; needs_review: boolean }[];
+  events: { id: string; actor: string; type: string; detail: Record<string, unknown> | null; created_at: string }[];
+};
+const TABS = ["Overview", "Resume", "Referrals", "Emails", "Job description", "Timeline"] as const;
+const KIND: Record<string, string> = { applied_ack: "Application received", assessment: "Assessment", interview: "Interview", rejection: "Rejection", offer: "Offer", other: "Other" };
+const REF_STATUS = [["to_contact", "Not contacted"], ["sent", "Message sent"], ["replied", "Replied"], ["referred", "Referred"], ["no_reply", "No reply"]];
+
+function describe(e: Detail["events"][number]): string {
+  const d = e.detail || {};
+  switch (e.type) {
+    case "created": return `Added (${(d.source as string) ?? "manual"})`;
+    case "stage": return `Stage: ${STAGES.find((s) => s.key === d.from)?.label} → ${STAGES.find((s) => s.key === d.to)?.label}`;
+    case "edit": return d.archived === true ? "Archived" : d.archived === false ? "Restored" : `Edited ${(d.fields as string[] | undefined)?.join(", ")}`;
+    case "referral": return `Referral ${d.name}: ${String(d.status).replace("_", " ")}`;
+    case "referral_added": return `Referral contact added: ${d.name}`;
+    case "resume_added": return `Resume added: ${d.label}`;
+    case "email": return `Email: ${d.subject ?? ""}`;
+    default: return e.type;
+  }
+}
+
+export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
+  job: JobRow; onClose: () => void;
+  onPatch: (id: string, data: Record<string, unknown>, msg?: string) => Promise<boolean>;
+  onPatchReferral: (jobId: string, refId: string, data: { status?: string; message?: string }, msg?: string) => void;
+  reload: () => Promise<void>;
+}) {
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [notes, setNotes] = useState(job.notes ?? "");
+  const [jd, setJd] = useState("");
+  const toast = useToast();
+
+  const loadDetail = async () => {
+    const r = await fetch(`/api/jobs/${job.id}`, { cache: "no-store" });
+    if (r.ok) { const d = await r.json(); setDetail(d); setJd(d.jd_text ?? ""); }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setNotes(job.notes ?? ""); setDetail(null); loadDetail(); }, [job.id]);
+  useEffect(() => { const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose(); document.addEventListener("keydown", esc); return () => document.removeEventListener("keydown", esc); }, [onClose]);
+
+  const patch = async (data: Record<string, unknown>, msg?: string) => { const ok = await onPatch(job.id, data, msg); if (ok) loadDetail(); return ok; };
+
+  return (
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={`${job.company} details`}>
+      <div className="absolute inset-0 bg-slate-900/30" onClick={onClose} />
+      <aside className="animate-slide-in absolute right-0 top-0 h-full w-full max-w-2xl bg-white shadow-2xl flex flex-col" data-testid="drawer">
+        <div className="px-6 pt-5 pb-3 border-b border-slate-200">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg font-semibold truncate">{job.company}</h2>
+                <PlatformBadge platform={job.platform} /><MatchPill pct={job.match_pct} />
+                {job.archived && <span className="rounded bg-zinc-100 px-1.5 text-xs text-zinc-600">Archived</span>}
+              </div>
+              <p className="text-slate-600">{job.title}</p>
+            </div>
+            <button onClick={onClose} aria-label="Close" className="rounded-lg p-2 hover:bg-slate-100" data-testid="drawer-close"><X className="size-5" /></button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <a href={job.apply_url || job.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">Apply<ArrowUpRight className="size-4" /></a>
+            <select aria-label="Stage" value={job.stage} onChange={(e) => patch({ stage: e.target.value }, "Stage updated")} className={cx(stageSelectCls(job.stage), "text-sm py-1.5")}>
+              {STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            </select>
+            <Button size="sm" variant={job.archived ? "secondary" : "danger"} className="ml-auto" data-testid="archive-btn"
+              onClick={() => patch({ archived: !job.archived }, job.archived ? "Restored" : "Archived (hidden from Home)")}>
+              {job.archived ? <><ArchiveRestore className="size-3.5" />Restore</> : <><Archive className="size-3.5" />Archive</>}
+            </Button>
+          </div>
+          <nav className="mt-4 -mb-3 flex gap-1 overflow-x-auto scrollbar-thin" role="tablist">
+            {TABS.map((t) => {
+              const badge = t === "Referrals" ? job.referrals.length : t === "Emails" ? job.email_count : t === "Resume" ? job.resumes.length : 0;
+              return (
+                <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+                  className={cx("whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium", tab === t ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-800")}>
+                  {t}{badge > 0 && <span className="ml-1 rounded-full bg-slate-100 px-1.5 text-xs">{badge}</span>}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5 scrollbar-thin">
+          {tab === "Overview" && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Applied on"><input type="date" className={inputCls} value={job.applied_at ? job.applied_at.slice(0, 10) : ""} onChange={(e) => patch({ applied_at: e.target.value || null }, "Saved")} /></Field>
+                <Field label="Follow-up"><input type="date" className={inputCls} value={job.follow_up_at ?? ""} onChange={(e) => patch({ follow_up_at: e.target.value || null }, "Saved")} /></Field>
+                <Field label="Priority">
+                  <select className={inputCls} value={job.priority ?? ""} onChange={(e) => patch({ priority: e.target.value ? Number(e.target.value) : null }, "Saved")}>
+                    <option value="">—</option><option value="1">1 · Top</option><option value="2">2 · Good</option><option value="3">3 · Stretch</option>
+                  </select>
+                </Field>
+                <EditText label="Experience asked" value={job.experience} onSave={(v) => patch({ experience: v || null }, "Saved")} />
+                <EditText label="Location" value={job.location} onSave={(v) => patch({ location: v || null }, "Saved")} />
+                <EditText label="Work mode" value={job.work_mode} onSave={(v) => patch({ work_mode: v || null }, "Saved")} />
+              </div>
+              <EditText label="Apply link" value={job.apply_url} onSave={(v) => patch({ apply_url: v || null }, "Saved")} />
+              {job.why_fit && <Info label="Why it fits">{job.why_fit}</Info>}
+              {job.gaps && <Info label="Gaps / notes from dot" tone="amber">{job.gaps}</Info>}
+              {job.resume_plan && <Info label="Resume plan">{job.resume_plan}</Info>}
+              <Field label="Your notes">
+                <textarea data-testid="notes" className={cx(inputCls, "min-h-28")} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Recruiter name, salary discussed, interview prep…" />
+                <div className="mt-2 flex justify-end">
+                  <Button size="sm" variant="primary" data-testid="save-notes" disabled={notes === (job.notes ?? "")} onClick={() => patch({ notes }, "Notes saved")}>Save notes</Button>
+                </div>
+              </Field>
+              <p className="text-xs text-slate-400">Added {fmtDate(job.created_at)} by {job.created_by} · posted {fmtDate(job.posted_at)}{job.applicants != null ? ` · ${job.applicants} applicants when checked` : ""}{job.easy_apply ? " · Easy Apply" : ""}</p>
+            </div>
+          )}
+
+          {tab === "Resume" && <ResumeTab job={job} reload={reload} />}
+          {tab === "Referrals" && <ReferralsTab job={job} onPatchReferral={onPatchReferral} reload={reload} />}
+
+          {tab === "Emails" && (
+            <div className="space-y-3">
+              {!detail && <Loader2 className="size-5 animate-spin text-slate-400" />}
+              {detail && !detail.emails.length && <Empty icon={<Mail className="size-5" />}>No emails linked yet. Gmail sync attaches recruiter emails here automatically.</Empty>}
+              {detail?.emails.map((m) => (
+                <div key={m.id} className={cx("rounded-xl border p-3", m.needs_review ? "border-rose-200 bg-rose-50/40" : "border-slate-200")}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{KIND[m.kind]}</span>
+                    <span className="text-xs text-slate-400">{fmtDateTime(m.received_at)}</span>
+                  </div>
+                  <p className="mt-1 font-medium">{m.subject}</p>
+                  <p className="text-xs text-slate-500">{m.from_addr}</p>
+                  {m.snippet && <p className="mt-1 text-sm text-slate-600">{m.snippet}</p>}
+                  {m.needs_review && (
+                    <Button size="sm" className="mt-2" onClick={async () => {
+                      await fetch(`/api/emails/${m.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ needs_review: false }) });
+                      await Promise.all([loadDetail(), reload()]); toast("Marked as reviewed");
+                    }}>Mark reviewed</Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tab === "Job description" && (
+            <div>
+              <textarea className={cx(inputCls, "min-h-[50vh] font-mono text-xs leading-relaxed")} value={jd} onChange={(e) => setJd(e.target.value)} placeholder="Paste the job description here" />
+              <div className="mt-2 flex justify-end"><Button size="sm" variant="primary" disabled={!detail || jd === (detail.jd_text ?? "")} onClick={() => patch({ jd_text: jd || null }, "Job description saved")}>Save</Button></div>
+            </div>
+          )}
+
+          {tab === "Timeline" && (
+            <ol className="relative border-l border-slate-200 ml-2 space-y-4" data-testid="timeline">
+              {detail?.events.map((e) => (
+                <li key={e.id} className="ml-4">
+                  <span className="absolute -left-1.5 mt-1.5 size-3 rounded-full bg-white ring-2 ring-indigo-400" />
+                  <p className="text-sm">{describe(e)}</p>
+                  <p className="text-xs text-slate-400">{fmtDateTime(e.created_at)} · {e.actor}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <label className="block"><span className="block text-xs font-medium text-slate-500 mb-1">{label}</span>{children}</label>;
+}
+function Info({ label, children, tone }: { label: string; children: React.ReactNode; tone?: "amber" }) {
+  return <div className={cx("rounded-xl p-3 text-sm", tone === "amber" ? "bg-amber-50 text-amber-900" : "bg-slate-50 text-slate-700")}><p className="text-xs font-semibold uppercase tracking-wide opacity-70 mb-1">{label}</p>{children}</div>;
+}
+function Empty({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+  return <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500"><div className="mx-auto mb-2 grid size-9 place-items-center rounded-full bg-slate-100 text-slate-400">{icon}</div>{children}</div>;
+}
+function EditText({ label, value, onSave }: { label: string; value: string | null; onSave: (v: string) => void }) {
+  const [v, setV] = useState(value ?? "");
+  useEffect(() => setV(value ?? ""), [value]);
+  return <Field label={label}><input className={inputCls} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== (value ?? "") && onSave(v.trim())} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} /></Field>;
+}
+
+function ResumeTab({ job, reload }: { job: JobRow; reload: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  async function upload(f: File) {
+    setBusy(true);
+    const fd = new FormData(); fd.append("file", f); fd.append("label", "Uploaded by you");
+    const r = await fetch(`/api/jobs/${job.id}/resumes`, { method: "POST", body: fd });
+    setBusy(false);
+    if (r.ok) { await reload(); toast("Resume uploaded"); } else toast((await r.json().catch(() => ({}))).error || "Upload failed", false);
+  }
+  return (
+    <div className="space-y-3">
+      {!job.resumes.length && <Empty icon={<FileDown className="size-5" />}>{job.stage === "tailoring" ? "dot is preparing a tailored resume for this job." : "No resume attached yet."}</Empty>}
+      {job.resumes.map((r, i) => (
+        <div key={r.id} className="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-medium truncate">{r.label}{i === 0 && <span className="ml-2 rounded bg-emerald-50 px-1.5 text-xs text-emerald-700">use this</span>}</p>
+            <p className="text-xs text-slate-500 truncate">{r.filename} · {fmtDate(r.created_at)}
+              {r.tailored_score != null && ` · keyword match ${r.base_score ?? "?"}% → ${r.tailored_score}%`}{r.reviewer_decision && ` · reviewer: ${r.reviewer_decision}`}</p>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <a href={`/api/resumes/${r.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ring-1 ring-slate-200 hover:bg-slate-50"><ExternalLink className="size-3.5" />View</a>
+            <a href={`/api/resumes/${r.id}?download`} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700"><FileDown className="size-3.5" />Download</a>
+          </div>
+        </div>
+      ))}
+      <label className="inline-flex items-center gap-2 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium ring-1 ring-slate-200 hover:bg-slate-50">
+        {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}Upload a PDF
+        <input type="file" accept="application/pdf" className="hidden" data-testid="resume-upload" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+      </label>
+    </div>
+  );
+}
+
+function ReferralsTab({ job, onPatchReferral, reload }: { job: JobRow; onPatchReferral: (jobId: string, refId: string, data: { status?: string; message?: string }, msg?: string) => void; reload: () => Promise<void> }) {
+  const [adding, setAdding] = useState(false);
+  const [f, setF] = useState({ name: "", title: "", linkedin_url: "", message: "" });
+  const [err, setErr] = useState("");
+  const toast = useToast();
+  async function add(e: React.FormEvent) {
+    e.preventDefault(); setErr("");
+    const r = await fetch(`/api/jobs/${job.id}/referrals`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
+    if (!r.ok) { setErr((await r.json().catch(() => ({}))).error || "Couldn't add"); return; }
+    setF({ name: "", title: "", linkedin_url: "", message: "" }); setAdding(false); await reload(); toast("Referral contact added");
+  }
+  return (
+    <div className="space-y-3">
+      {!job.referrals.length && !adding && <Empty icon={<Plus className="size-5" />}>No referral contacts yet. Ask dot to find people at {job.company}, or add one yourself.</Empty>}
+      {job.referrals.map((r) => (
+        <div key={r.id} className="rounded-xl border border-slate-200 p-3" data-testid="referral-card">
+          <div className="flex items-start justify-between gap-2">
+            <div><p className="font-semibold">{r.name}</p>{r.title && <p className="text-xs text-slate-500">{r.title}</p>}</div>
+            <select aria-label="Referral status" data-testid="referral-status" value={r.status} onChange={(e) => onPatchReferral(job.id, r.id, { status: e.target.value }, "Referral updated")} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">
+              {REF_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </div>
+          {r.reason && <p className="mt-1 text-xs italic text-slate-500">{r.reason}</p>}
+          {r.message && <p className="mt-2 whitespace-pre-wrap rounded-md bg-slate-50 p-2 text-sm text-slate-700">{r.message}</p>}
+          <div className="mt-2 flex flex-wrap gap-2 items-center">
+            {r.message && <Button size="sm" variant="primary" onClick={async () => toast((await copyText(r.message!)) ? "Message copied" : "Couldn't copy")}><Copy className="size-3.5" />Copy message</Button>}
+            {r.linkedin_url && <a href={r.linkedin_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#0a66c2] hover:underline">Open LinkedIn profile<ExternalLink className="size-3" /></a>}
+            {r.sent_at && <span className="text-xs text-slate-400">sent {fmtDate(r.sent_at)}</span>}
+          </div>
+        </div>
+      ))}
+      {adding ? (
+        <form onSubmit={add} className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-3 space-y-2">
+          <input className={inputCls} placeholder="Name *" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          <input className={inputCls} placeholder="Role at the company" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+          <input className={inputCls} placeholder="LinkedIn profile URL" value={f.linkedin_url} onChange={(e) => setF({ ...f, linkedin_url: e.target.value })} />
+          <textarea className={cx(inputCls, "min-h-20")} placeholder="Message (optional)" value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} />
+          {err && <p className="text-sm text-rose-600">{err}</p>}
+          <div className="flex gap-2 justify-end"><Button type="button" variant="ghost" size="sm" onClick={() => setAdding(false)}>Cancel</Button><Button type="submit" variant="primary" size="sm">Add contact</Button></div>
+        </form>
+      ) : <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-3.5" />Add contact</Button>}
+    </div>
+  );
+}
+
+export { StageBadge };

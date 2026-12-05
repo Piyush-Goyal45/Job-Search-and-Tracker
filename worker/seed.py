@@ -1,0 +1,51 @@
+"""Apply schema and seed. Usage: python seed.py public|test [--reset]"""
+import sys, csv, sqlite3, pathlib, re, json, datetime
+from db import connect, norm
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+HOME = pathlib.Path.home() / "workspace"
+schema = sys.argv[1] if len(sys.argv) > 1 else "test"
+reset = "--reset" in sys.argv
+c = connect(schema)
+if reset:
+    if schema == "public": sys.exit("refusing to reset public")
+    for t in ["events", "emails", "referrals", "resumes", "jobs", "companies", "meta"]:
+        c.execute(f"drop table if exists {t} cascade")
+c.execute((ROOT / "db/schema.sql").read_text().replace("create extension if not exists pgcrypto;", ""))
+CSV = sorted(HOME.glob("slack-files/*vishal_job_matches_2026-12-05_v2.csv"))[-1]
+mi = sqlite3.connect(HOME / "linkedin_market_intel/data/03_aligned/market_intel.db")
+jd = dict(mi.execute("select job_posting_id, description from jobs").fetchall())
+meta = {r[0]: r[1:] for r in mi.execute("select job_posting_id, job_location, job_posted_date from jobs")}
+WM = dict(mi.execute("select job_posting_id, work_mode from jobs").fetchall())
+base_pdf = (HOME / "job_hunt/vishal_sharma_resume.pdf").read_bytes()
+FIT = {r["id"]: round(float(r["fit"]) * 100) for r in csv.DictReader(open(HOME / "job_match/scored.csv"))}
+STAGE = {"Apply now": "ready", "Tailor": "tailoring"}
+n = 0
+for r in csv.DictReader(open(CSV)):
+    cn = r["company"].strip()
+    cid = c.execute("""insert into companies(name, name_norm) values (%s,%s)
+        on conflict (name_norm) do update set name=excluded.name returning id""", (cn, norm(cn))).fetchone()[0]
+    jid_ext = r["job_posting_id"]; loc, posted = meta.get(jid_ext, (r["location"], r["posted"]))
+    exp = r["experience_asked"].replace("?", "").strip("-") or None
+    row = c.execute("""insert into jobs(company_id,title,platform,url,apply_url,external_id,location,work_mode,experience,match_pct,why_fit,gaps,
+        jd_text,posted_at,applicants,easy_apply,is_open,stage,priority,resume_plan,created_by)
+        values (%s,%s,'LinkedIn',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true,%s,%s,%s,'dot')
+        on conflict (url) do nothing returning id""",
+        (cid, r["job_title"], r["linkedin_url"], r["linkedin_url"], jid_ext, loc, WM.get(jid_ext) if WM.get(jid_ext) not in (None, "Unspecified") else None,
+         (exp + " yrs") if exp else None, FIT.get(jid_ext), r["why_fit"], r["gaps_or_notes"] or None, jd.get(jid_ext), posted or None,
+         int(float(r["applicants_now"])) if r["applicants_now"] not in ("", "None") else None, r["easy_apply"] == "Yes",
+         STAGE.get(r["status"], "saved"), int(r["priority"]), r["resume_to_use"])).fetchone()
+    if not row: continue
+    jid = row[0]; n += 1
+    c.execute("insert into events(job_id,actor,type,detail) values (%s,'dot','created',%s)", (jid, json.dumps({"source": "LinkedIn scrape 2026-12-05"})))
+    if r["status"] == "Apply now":
+        c.execute("insert into resumes(job_id,label,filename,pdf,report) values (%s,'Base resume (current)','vishal_sharma_resume.pdf',%s,%s)",
+                  (jid, base_pdf, "Current one-page resume fits this job as-is; no tailoring needed."))
+if schema == "test":
+    j = c.execute("select j.id from jobs j join companies c on c.id=j.company_id where c.name ilike 'Bain%%'").fetchone()[0]
+    c.execute("""insert into referrals(job_id,name,title,linkedin_url,reason,message) values (%s,'Test Person','Software Engineer',
+        'https://www.linkedin.com/in/test-person','LPU alumnus on the PEG team','Hi Test, I noticed you are on the PEG tech team at Bain. Would you be open to referring me?')""", (j,))
+    c.execute("""insert into emails(gmail_msgid,job_id,from_addr,subject,snippet,received_at,kind) values
+        ('test-1',%s,'careers@bain.com','Thank you for applying','We received your application',now(),'applied_ack')""", (j,))
+    c.execute("update jobs set follow_up_at=current_date - 1 where id=%s", (j,))
+c.commit()
+print(schema, "seeded jobs:", n, "| totals:", {t: c.execute(f"select count(*) from {t}").fetchone()[0] for t in ["companies", "jobs", "resumes", "referrals", "emails", "events"]})

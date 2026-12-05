@@ -1,0 +1,146 @@
+"use client";
+import { ArrowUpRight, FileDown, Mail, MapPin, Star } from "lucide-react";
+import { STAGES } from "@/lib/stages";
+import type { JobRow } from "./useJobs";
+import { ReferralButton } from "./ReferralPopover";
+import { Button, cx, MatchPill, PlatformBadge, relDay, stageSelectCls, todayIST } from "./ui-extra";
+
+type Props = {
+  jobs: JobRow[];
+  onOpen: (id: string) => void;
+  onPatch: (id: string, data: Record<string, unknown>, msg?: string) => void;
+  onPatchReferral: (jobId: string, refId: string, data: { status?: string }, msg?: string) => void;
+};
+
+function ResumeButton({ job }: { job: JobRow }) {
+  const r = job.resumes[0];
+  if (!r) return (
+    <Button size="sm" disabled title={job.stage === "tailoring" ? "Tailored resume is being prepared" : "No resume attached"}>
+      <FileDown className="size-3.5" />Resume
+    </Button>
+  );
+  return (
+    <a href={`/api/resumes/${r.id}?download`} onClick={(e) => e.stopPropagation()} data-testid="resume-link" title={r.label}
+      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 shadow-sm">
+      <FileDown className="size-3.5" />Resume
+    </a>
+  );
+}
+
+function ApplyButton({ job }: { job: JobRow }) {
+  return (
+    <a href={job.apply_url || job.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} data-testid="apply-link"
+      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm">
+      Apply<ArrowUpRight className="size-3.5" />
+    </a>
+  );
+}
+
+function StageSelect({ job, onPatch }: { job: JobRow; onPatch: Props["onPatch"] }) {
+  return (
+    <select aria-label="Stage" data-testid="stage-select" value={job.stage} onClick={(e) => e.stopPropagation()}
+      onChange={(e) => onPatch(job.id, { stage: e.target.value }, `Moved to ${STAGES.find((s) => s.key === e.target.value)?.label}`)}
+      className={stageSelectCls(job.stage)}>
+      {STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+    </select>
+  );
+}
+
+function FollowUp({ job, onPatch }: { job: JobRow; onPatch: Props["onPatch"] }) {
+  const due = job.follow_up_at && job.follow_up_at <= todayIST() && !["offer", "rejected", "ghosted"].includes(job.stage);
+  return (
+    <div onClick={(e) => e.stopPropagation()} className="flex flex-col">
+      <input type="date" aria-label="Follow-up date" data-testid="followup-input" value={job.follow_up_at ?? ""}
+        onChange={(e) => onPatch(job.id, { follow_up_at: e.target.value || null }, e.target.value ? "Follow-up set" : "Follow-up cleared")}
+        className={cx("rounded-md border px-1.5 py-1 text-xs w-[8.5rem] bg-white", due ? "border-rose-300 text-rose-700 bg-rose-50" : "border-slate-200 text-slate-600")} />
+      {job.follow_up_at && <span className={cx("text-[11px] mt-0.5", due ? "text-rose-600 font-medium" : "text-slate-400")}>{due ? "Due " : ""}{relDay(job.follow_up_at)}</span>}
+    </div>
+  );
+}
+
+function CompanyCell({ job }: { job: JobRow }) {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5">
+        {job.priority === 1 && <Star className="size-3.5 fill-amber-400 text-amber-400 shrink-0" aria-label="Top priority" />}
+        <span className="font-semibold text-slate-900 truncate">{job.company}</span>
+        {job.new_emails > 0 && <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white" title="New email"><Mail className="size-2.5" />{job.new_emails}</span>}
+        {job.is_open === false && <span className="rounded bg-zinc-100 px-1 text-[10px] font-semibold text-zinc-500">CLOSED</span>}
+      </div>
+      <p className="text-sm text-slate-600 truncate" title={job.title}>{job.title}</p>
+    </div>
+  );
+}
+
+export function JobTable({ jobs, onOpen, onPatch, onPatchReferral }: Props) {
+  if (!jobs.length) return <div className="rounded-2xl bg-white ring-1 ring-slate-200 p-12 text-center text-slate-500" data-testid="empty">No jobs match these filters.</div>;
+  return (
+    <>
+      {/* desktop */}
+      <div className="hidden md:block rounded-2xl bg-white ring-1 ring-slate-200 shadow-sm overflow-visible">
+        <table className="w-full text-sm" data-testid="jobs-table">
+          <thead>
+            <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-500 border-b border-slate-200">
+              <th className="px-4 py-3 w-[26%]">Company &amp; role</th>
+              <th className="px-2 py-3">Platform</th>
+              <th className="px-2 py-3">Match</th>
+              <th className="px-2 py-3">Exp.</th>
+              <th className="px-2 py-3">Location</th>
+              <th className="px-2 py-3">Posted</th>
+              <th className="px-2 py-3">Stage</th>
+              <th className="px-2 py-3">Follow-up</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {jobs.map((j) => (
+              <tr key={j.id} data-testid="job-row" data-company={j.company} onClick={() => onOpen(j.id)}
+                className={cx("cursor-pointer hover:bg-indigo-50/40 transition", j.archived && "opacity-60")}>
+                <td className="px-4 py-3 max-w-0"><CompanyCell job={j} /></td>
+                <td className="px-2 py-3"><PlatformBadge platform={j.platform} /></td>
+                <td className="px-2 py-3"><MatchPill pct={j.match_pct} /></td>
+                <td className="px-2 py-3 text-slate-600 whitespace-nowrap">{j.experience ?? "—"}</td>
+                <td className="px-2 py-3 text-slate-600 max-w-[10rem] truncate" title={j.location ?? ""}>{j.location ?? "—"}</td>
+                <td className="px-2 py-3 text-slate-500 whitespace-nowrap">{relDay(j.posted_at)}</td>
+                <td className="px-2 py-3"><StageSelect job={j} onPatch={onPatch} /></td>
+                <td className="px-2 py-3"><FollowUp job={j} onPatch={onPatch} /></td>
+                <td className="px-4 py-3">
+                  <div className="flex items-center justify-end gap-1.5">
+                    <ApplyButton job={j} />
+                    <ResumeButton job={j} />
+                    <ReferralButton job={j} onOpenDrawer={() => onOpen(j.id)} onPatch={(rid, d, m) => onPatchReferral(j.id, rid, d, m)} />
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {/* mobile */}
+      <div className="md:hidden space-y-3" data-testid="jobs-cards">
+        {jobs.map((j) => (
+          <div key={j.id} data-testid="job-card" onClick={() => onOpen(j.id)} className={cx("rounded-2xl bg-white ring-1 ring-slate-200 p-4 shadow-sm", j.archived && "opacity-60")}>
+            <div className="flex items-start justify-between gap-2">
+              <CompanyCell job={j} />
+              <MatchPill pct={j.match_pct} />
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <PlatformBadge platform={j.platform} />
+              {j.location && <span className="inline-flex items-center gap-0.5"><MapPin className="size-3" />{j.location}</span>}
+              {j.experience && <span>· {j.experience}</span>}
+              <span>· {relDay(j.posted_at)}</span>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <StageSelect job={j} onPatch={onPatch} />
+              <FollowUp job={j} onPatch={onPatch} />
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <ApplyButton job={j} /><ResumeButton job={j} />
+              <ReferralButton job={j} onOpenDrawer={() => onOpen(j.id)} onPatch={(rid, d, m) => onPatchReferral(j.id, rid, d, m)} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

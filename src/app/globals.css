@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+html { -webkit-font-smoothing: antialiased; }
+body { background: #f6f7fb; color: #0f172a; }
+::selection { background: #c7d2fe; }
+.scrollbar-thin { scrollbar-width: thin; }
+@keyframes slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.animate-slide-in { animation: slide-in 180ms ease-out; }
+.animate-fade-in { animation: fade-in 150ms ease-out; }

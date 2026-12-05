@@ -1,5 +1,5 @@
 "use client";
-import { ArrowUpRight, FileDown, Mail, MapPin, Star } from "lucide-react";
+import { ArrowUpRight, FileDown, Info, Mail, MapPin, Star } from "lucide-react";
 import { STAGES } from "@/lib/stages";
 import type { JobRow } from "./useJobs";
 import { ReferralButton } from "./ReferralPopover";
@@ -20,10 +20,16 @@ function ResumeButton({ job }: { job: JobRow }) {
     </Button>
   );
   return (
-    <a href={`/api/resumes/${r.id}?download`} onClick={(e) => e.stopPropagation()} data-testid="resume-link" title={r.label}
+    <div className="relative inline-flex gap-1">
+    <a href={`/api/resumes/${r.id}?download`} onClick={(e) => e.stopPropagation()} data-testid="resume-link" title={r.change_note || r.label}
       className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 shadow-sm">
       <FileDown className="size-3.5" />Resume
     </a>
+    {r.change_note && <details onClick={(e) => e.stopPropagation()} className="relative">
+      <summary aria-label="What changed in the resume" title="What changed in the resume" className="grid size-6 cursor-pointer list-none place-items-center rounded text-slate-500 hover:bg-indigo-50"><Info className="size-3.5" /></summary>
+      <p className="absolute top-full right-0 z-20 mt-1 w-52 rounded-lg border border-slate-200 bg-white p-2 text-xs leading-relaxed text-slate-700 shadow-lg"><strong className="block">What changed</strong>{r.change_note}</p>
+    </details>}
+    </div>
   );
 }
 
@@ -38,11 +44,14 @@ function ApplyButton({ job }: { job: JobRow }) {
 
 function StageSelect({ job, onPatch }: { job: JobRow; onPatch: Props["onPatch"] }) {
   return (
+    <div className="flex flex-col items-start gap-1" onClick={(e) => e.stopPropagation()}>
     <select aria-label="Stage" data-testid="stage-select" value={job.stage} onClick={(e) => e.stopPropagation()}
       onChange={(e) => onPatch(job.id, { stage: e.target.value }, `Moved to ${STAGES.find((s) => s.key === e.target.value)?.label}`)}
       className={stageSelectCls(job.stage)}>
       {STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
     </select>
+    {job.stage === "blocked" && <input key={job.id + (job.blocked_reason ?? "")} defaultValue={job.blocked_reason ?? ""} placeholder="Why? e.g. site down" aria-label="Why couldn’t you apply?" maxLength={500} className="rounded border border-orange-200 px-1.5 py-1 w-36 text-xs" onBlur={(e) => { const v = e.currentTarget.value.trim() || null; if (v !== job.blocked_reason) onPatch(job.id, { blocked_reason: v }, "Reason saved"); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />}
+    </div>
   );
 }
 
@@ -50,7 +59,7 @@ function FollowUp({ job, onPatch }: { job: JobRow; onPatch: Props["onPatch"] }) 
   const due = job.follow_up_at && job.follow_up_at <= todayIST() && !["offer", "rejected", "ghosted"].includes(job.stage);
   return (
     <div onClick={(e) => e.stopPropagation()} className="flex flex-col">
-      <input type="date" aria-label="Follow-up date" data-testid="followup-input" value={job.follow_up_at ?? ""}
+      <input type="date" aria-label={job.stage === "blocked" ? "Retry date" : "Follow-up date"} data-testid="followup-input" value={job.follow_up_at ?? ""}
         onChange={(e) => onPatch(job.id, { follow_up_at: e.target.value || null }, e.target.value ? "Follow-up set" : "Follow-up cleared")}
         className={cx("rounded-md border px-1.5 py-1 text-xs w-[8.5rem] bg-white", due ? "border-rose-300 text-rose-700 bg-rose-50" : "border-slate-200 text-slate-600")} />
       {job.follow_up_at && <span className={cx("text-[11px] mt-0.5", due ? "text-rose-600 font-medium" : "text-slate-400")}>{due ? "Due " : ""}{relDay(job.follow_up_at)}</span>}
@@ -68,6 +77,7 @@ function CompanyCell({ job }: { job: JobRow }) {
         {job.is_open === false && <span className="rounded bg-zinc-100 px-1 text-[10px] font-semibold text-zinc-500">CLOSED</span>}
       </div>
       <p className="text-sm text-slate-600 truncate" title={job.title}>{job.title}</p>
+      <p className="text-xs text-slate-500" title="Reported salary">{job.salary_text || "Salary not disclosed"}</p>
     </div>
   );
 }
@@ -87,14 +97,14 @@ export function JobTable({ jobs, onOpen, onPatch, onPatchReferral }: Props) {
               <th className="px-2 py-3">Exp.</th>
               <th className="px-2 py-3">Location</th>
               <th className="px-2 py-3">Posted</th>
-              <th className="px-2 py-3">Stage</th>
+              <th className="px-2 py-3">Change stage</th>
               <th className="px-2 py-3">Follow-up</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {jobs.map((j) => (
-              <tr key={j.id} data-testid="job-row" data-company={j.company} onClick={() => onOpen(j.id)}
+              <tr key={j.id} data-testid="job-row" data-job-id={j.id} data-company={j.company} onClick={() => onOpen(j.id)}
                 className={cx("cursor-pointer hover:bg-indigo-50/40 transition", j.archived && "opacity-60")}>
                 <td className="px-4 py-3 max-w-0"><CompanyCell job={j} /></td>
                 <td className="px-2 py-3"><PlatformBadge platform={j.platform} /></td>

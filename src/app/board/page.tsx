@@ -5,5 +5,5 @@ import { listJobs } from "@/lib/queries";
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  return <ToastProvider><Board initial={await listJobs()} /></ToastProvider>;
+  return <ToastProvider><Board initial={await listJobs()} slackThread={process.env.SLACK_THREAD_URL} /></ToastProvider>;
 }

@@ -94,12 +94,14 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
             <div className="space-y-5">
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Applied on"><input type="date" className={inputCls} value={job.applied_at ? job.applied_at.slice(0, 10) : ""} onChange={(e) => patch({ applied_at: e.target.value || null }, "Saved")} /></Field>
-                <Field label="Follow-up"><input type="date" className={inputCls} value={job.follow_up_at ?? ""} onChange={(e) => patch({ follow_up_at: e.target.value || null }, "Saved")} /></Field>
+                <Field label={job.stage === "blocked" ? "Retry date" : "Follow-up"}><input type="date" className={inputCls} value={job.follow_up_at ?? ""} onChange={(e) => patch({ follow_up_at: e.target.value || null }, "Saved")} /></Field>
                 <Field label="Priority">
                   <select className={inputCls} value={job.priority ?? ""} onChange={(e) => patch({ priority: e.target.value ? Number(e.target.value) : null }, "Saved")}>
                     <option value="">—</option><option value="1">1 · Top</option><option value="2">2 · Good</option><option value="3">3 · Stretch</option>
                   </select>
                 </Field>
+                {job.stage === "blocked" && <EditText label="Why couldn’t you apply?" value={job.blocked_reason} onSave={(v) => patch({ blocked_reason: v || null }, "Reason saved")} />}
+                <Info label="Reported salary">{job.salary_text || "Not disclosed"}{job.salary_text && job.salary_source_url && <> · <a className="text-indigo-700 underline" href={job.salary_source_url} target="_blank" rel="noreferrer">Source</a></>}</Info>
                 <EditText label="Experience asked" value={job.experience} onSave={(v) => patch({ experience: v || null }, "Saved")} />
                 <EditText label="Location" value={job.location} onSave={(v) => patch({ location: v || null }, "Saved")} />
                 <EditText label="Work mode" value={job.work_mode} onSave={(v) => patch({ work_mode: v || null }, "Saved")} />
@@ -202,7 +204,8 @@ function ResumeTab({ job, reload }: { job: JobRow; reload: () => Promise<void> }
           <div className="min-w-0">
             <p className="font-medium truncate">{r.label}{i === 0 && <span className="ml-2 rounded bg-emerald-50 px-1.5 text-xs text-emerald-700">use this</span>}</p>
             <p className="text-xs text-slate-500 truncate">{r.filename} · {fmtDate(r.created_at)}
-              {r.tailored_score != null && ` · keyword match ${r.base_score ?? "?"}% → ${r.tailored_score}%`}{r.reviewer_decision && ` · reviewer: ${r.reviewer_decision}`}</p>
+              {r.tailored_score != null && ` · draft keyword match ${r.base_score ?? "?"}% → ${r.tailored_score}%`}{r.reviewer_decision && ` · reviewer: ${r.reviewer_decision}`}</p>
+            {r.change_note && <p className="mt-1 text-xs text-slate-700" data-testid="resume-change">What changed · {r.change_note}</p>}
           </div>
           <div className="flex gap-2 shrink-0">
             <a href={`/api/resumes/${r.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ring-1 ring-slate-200 hover:bg-slate-50"><ExternalLink className="size-3.5" />View</a>

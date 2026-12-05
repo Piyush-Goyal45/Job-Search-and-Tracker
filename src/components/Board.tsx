@@ -7,7 +7,7 @@ import { Shell } from "./Shell";
 import { cx, MatchPill, PlatformBadge, relDay } from "./ui";
 import { useJobs, type JobRow } from "./useJobs";
 
-export function Board({ initial }: { initial: JobRow[] }) {
+export function Board({ initial, slackThread }: { initial: JobRow[]; slackThread?: string }) {
   const { jobs, reload, patchJob, patchReferral } = useJobs(initial);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -16,7 +16,7 @@ export function Board({ initial }: { initial: JobRow[] }) {
   const open = jobs.find((j) => j.id === openId) ?? null;
 
   return (
-    <Shell onAdd={() => setAdding(true)}>
+    <Shell onAdd={() => setAdding(true)} slackThread={slackThread}>
       <h1 className="text-2xl font-semibold tracking-tight mb-1">Board</h1>
       <p className="text-sm text-slate-500 mb-5">Drag a card to another column to change its stage.</p>
       <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-thin" data-testid="board">
@@ -41,9 +41,10 @@ export function Board({ initial }: { initial: JobRow[] }) {
                       <p className="font-semibold text-sm leading-tight">{j.company}</p><MatchPill pct={j.match_pct} />
                     </div>
                     <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">{j.title}</p>
+                    {j.stage === "blocked" && j.blocked_reason && <p className="mt-1 text-xs text-orange-800">{j.blocked_reason}</p>}
                     <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-500">
                       <PlatformBadge platform={j.platform} />
-                      {j.follow_up_at && <span>follow-up {relDay(j.follow_up_at)}</span>}
+                      {j.follow_up_at && <span>{j.stage === "blocked" ? "retry" : "follow-up"} {relDay(j.follow_up_at)}</span>}
                     </div>
                   </div>
                 ))}

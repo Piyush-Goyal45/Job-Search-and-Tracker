@@ -39,7 +39,7 @@ def match_company(companies: list[tuple[str, str]], sender: str, subject: str, b
             best, best_len = cid, len(n)
     return best
 
-ORDER = ["saved", "tailoring", "ready", "applied", "screening", "interview", "offer", "rejected", "ghosted"]
+ORDER = ["saved", "tailoring", "ready", "blocked", "applied", "screening", "interview", "offer", "rejected", "ghosted"]
 TARGET = {"applied_ack": "applied", "assessment": "screening", "interview": "interview", "rejection": "rejected", "offer": "offer"}
 
 def next_stage(current: str, kind: str):

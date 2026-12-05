@@ -40,3 +40,10 @@ python worker/tests/test_gmail_rules.py
 ## Worker (runs outside Vercel)
 - `worker/gmail_sync.py`: read-only Gmail IMAP sync. Matches recruiter emails to companies, classifies them (application received, assessment, interview, rejection, offer) and moves the stage forward. Idempotent.
 - `worker/daily_summary.py`: Slack-ready digest of follow-ups due, new emails, and applications with no reply.
+
+## Dashboard workflow update
+
+- Home’s **New emails** card opens matched and unmatched job mail. **Check Gmail** is an explicit, authenticated, read-only action. It uses Gmail’s stable message ID for deduplication, does not mark Gmail messages as read, and never sends email. Linking an unmatched email changes only its association, not the job stage.
+- Set `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, and `SLACK_THREAD_URL` as server-only environment variables. After the new version is live and Gmail is verified, turn off the old Gmail polling schedule. The separate Slack follow-up summary does not read Gmail.
+- Before rolling out, apply `db/migrations/002-workflow.sql` in the deployed schema. This preserves all existing records. Run `worker/backfill_listing_salary.py` to preview, then `--apply` to fill missing salaries from the existing scrape.
+- On the next **user-requested** scrape, collect explicitly posted salary with currency, pay period and source URL where available. Store it in `jobs.salary_text` and `jobs.salary_source_url`; leave both empty if unverified. For shortlisted jobs, look for a verified current employee, attach their LinkedIn profile and write a short personalized draft in `referrals`. Leave unverified matches empty. Do not send drafts or schedule scraping.

@@ -40,12 +40,15 @@ for r in csv.DictReader(open(CSV)):
     if r["status"] == "Apply now":
         c.execute("insert into resumes(job_id,label,filename,pdf,report) values (%s,'Base resume (current)','vishal_sharma_resume.pdf',%s,%s)",
                   (jid, base_pdf, "Current one-page resume fits this job as-is; no tailoring needed."))
-if schema == "test":
+if schema != "public" and (schema == "test" or "--fixtures" in sys.argv):
     j = c.execute("select j.id from jobs j join companies c on c.id=j.company_id where c.name ilike 'Bain%%'").fetchone()[0]
     c.execute("""insert into referrals(job_id,name,title,linkedin_url,reason,message) values (%s,'Test Person','Software Engineer',
         'https://www.linkedin.com/in/test-person','LPU alumnus on the PEG team','Hi Test, I noticed you are on the PEG tech team at Bain. Would you be open to referring me?')""", (j,))
     c.execute("""insert into emails(gmail_msgid,job_id,from_addr,subject,snippet,received_at,kind) values
         ('test-1',%s,'careers@bain.com','Thank you for applying','We received your application',now(),'applied_ack')""", (j,))
     c.execute("update jobs set follow_up_at=current_date - 1 where id=%s", (j,))
+    c.execute("""insert into emails(gmail_msgid,from_addr,subject,snippet,received_at,kind)
+        values ('test-unmatched','recruiter@example.org','Software Engineer application received','Application received',now(),'applied_ack')""")
+    c.execute("update jobs set salary_text='₹12 lakh–₹15 lakh/year',salary_source_url=url where id=%s", (j,))
 c.commit()
 print(schema, "seeded jobs:", n, "| totals:", {t: c.execute(f"select count(*) from {t}").fetchone()[0] for t in ["companies", "jobs", "resumes", "referrals", "emails", "events"]})

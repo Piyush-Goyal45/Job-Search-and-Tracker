@@ -10,7 +10,7 @@ type Detail = {
   emails: { id: string; from_addr: string; subject: string; snippet: string; received_at: string; kind: string; needs_review: boolean }[];
   events: { id: string; actor: string; type: string; detail: Record<string, unknown> | null; created_at: string }[];
 };
-const TABS = ["Overview", "Resume", "Referrals", "Emails", "Job description", "Timeline"] as const;
+const TABS = ["Overview", "Resume", "Answers", "Referrals", "Emails", "Job description", "Timeline"] as const;
 const KIND: Record<string, string> = { applied_ack: "Application received", assessment: "Assessment", interview: "Interview", rejection: "Rejection", offer: "Offer", other: "Other" };
 const REF_STATUS = [["to_contact", "Not contacted"], ["sent", "Message sent"], ["replied", "Replied"], ["referred", "Referred"], ["no_reply", "No reply"]];
 
@@ -121,6 +121,7 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
           )}
 
           {tab === "Resume" && <ResumeTab job={job} reload={reload} />}
+          {tab === "Answers" && <AnswersTab job={job} />}
           {tab === "Referrals" && <ReferralsTab job={job} onPatchReferral={onPatchReferral} reload={reload} />}
 
           {tab === "Emails" && (
@@ -269,3 +270,57 @@ function ReferralsTab({ job, onPatchReferral, reload }: { job: JobRow; onPatchRe
 }
 
 export { StageBadge };
+
+type SavedAnswer = { id: string; question: string; answer: string; source: string; model: string | null; created_at: string };
+function AnswersTab({ job }: { job: JobRow }) {
+  const toast = useToast();
+  const [list, setList] = useState<SavedAnswer[] | null>(null);
+  const [q, setQ] = useState("");
+  const [limit, setLimit] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState<{ id: string; text: string } | null>(null);
+  const load = async () => { const r = await fetch(`/api/jobs/${job.id}/answers`, { cache: "no-store" }); if (r.ok) setList(await r.json()); };
+  useEffect(() => { load(); }, [job.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function ask() {
+    setBusy(true);
+    const r = await fetch(`/api/jobs/${job.id}/answers`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q, max_length: limit ? Number(limit) : null }) });
+    const j = await r.json().catch(() => ({})); setBusy(false);
+    if (!r.ok) { toast(j.error || "Couldn’t write the answer", false); return; }
+    if (j.warning) toast(j.warning, false);
+    setQ(""); setLimit(""); await load();
+  }
+  async function saveEdit() {
+    if (!edit) return;
+    const r = await fetch(`/api/answers/${edit.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer: edit.text }) });
+    if (r.ok) { setEdit(null); toast("Answer saved"); await load(); } else toast("Couldn’t save", false);
+  }
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
+        <p className="text-sm font-medium">Ask for an answer</p>
+        <p className="text-xs text-slate-500">Paste a question from the application. dot writes it as you, from your resume facts and this job’s description.</p>
+        <textarea data-testid="answer-question" className={cx(inputCls, "mt-2 min-h-16")} placeholder="Why do you want to join us?" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="mt-2 flex items-center gap-2">
+          <input aria-label="Character limit" className={cx(inputCls, "w-36")} inputMode="numeric" placeholder="Char limit (opt.)" value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ""))} />
+          <Button variant="primary" data-testid="answer-ask" disabled={busy || q.trim().length < 3} onClick={ask}>{busy ? <Loader2 className="size-4 animate-spin" /> : null}Write answer</Button>
+        </div>
+      </div>
+      {!list && <Loader2 className="size-5 animate-spin text-slate-400" />}
+      {list && !list.length && <Empty icon={<Mail className="size-5" />}>No saved answers yet. Answers written here or by the extension are kept on this job.</Empty>}
+      {list?.map((a) => (
+        <div key={a.id} data-testid="saved-answer" className="rounded-xl border border-slate-200 p-3">
+          <p className="text-sm font-medium">{a.question}</p>
+          {edit?.id === a.id
+            ? <><textarea className={cx(inputCls, "mt-2 min-h-24")} value={edit.text} onChange={(e) => setEdit({ id: a.id, text: e.target.value })} />
+                <div className="mt-2 flex gap-2"><Button size="sm" variant="primary" onClick={saveEdit}>Save</Button><Button size="sm" onClick={() => setEdit(null)}>Cancel</Button></div></>
+            : <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{a.answer}</p>}
+          <div className="mt-2 flex items-center gap-2">
+            <Button size="sm" onClick={async () => { if (await copyText(a.answer)) toast("Copied"); }}><Copy className="size-3.5" />Copy</Button>
+            {edit?.id !== a.id && <Button size="sm" variant="ghost" onClick={() => setEdit({ id: a.id, text: a.answer })}>Edit</Button>}
+            <span className="ml-auto text-xs text-slate-400">{a.answer.length} chars · {a.source === "edited" ? "edited by you" : a.model} · {fmtDateTime(a.created_at)}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

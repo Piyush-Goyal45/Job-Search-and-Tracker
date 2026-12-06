@@ -206,6 +206,8 @@ function ResumeTab({ job, reload }: { job: JobRow; reload: () => Promise<void> }
             <p className="text-xs text-slate-500 truncate">{r.filename} · {fmtDate(r.created_at)}
               {r.tailored_score != null && ` · draft keyword match ${r.base_score ?? "?"}% → ${r.tailored_score}%`}{r.reviewer_decision && ` · reviewer: ${r.reviewer_decision}`}</p>
             {r.change_note && <p className="mt-1 text-xs text-slate-700" data-testid="resume-change">What changed · {r.change_note}</p>}
+            {r.report && <details className="mt-1" data-testid="resume-report"><summary className="cursor-pointer text-xs font-medium text-indigo-700">Why and what changed (full notes)</summary>
+              <div className="mt-1 whitespace-pre-wrap rounded-lg bg-slate-50 p-2 text-xs leading-relaxed text-slate-700">{r.report.replace(/\*\*/g, "").replace(/^# /gm, "")}</div></details>}
           </div>
           <div className="flex gap-2 shrink-0">
             <a href={`/api/resumes/${r.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ring-1 ring-slate-200 hover:bg-slate-50"><ExternalLink className="size-3.5" />View</a>

@@ -50,7 +50,7 @@ if schema != "public" and (schema == "test" or "--fixtures" in sys.argv):
         ('test-1',%s,'careers@bain.com','Thank you for applying','We received your application',now(),'applied_ack')""", (j,))
     c.execute("update jobs set follow_up_at=current_date - 1 where id=%s", (j,))
     c.execute("""insert into emails(gmail_msgid,from_addr,subject,snippet,received_at,kind)
-        values ('test-unmatched','recruiter@example.org','Software Engineer application received','Application received',now(),'applied_ack')""")
+        values ('1883000000000000001','recruiter@example.org','Software Engineer application received','Application received',now(),'applied_ack')""")
     c.execute("update jobs set salary_text='₹12 lakh–₹15 lakh/year',salary_source_url=url where id=%s", (j,))
 c.commit()
 print(schema, "seeded jobs:", n, "| totals:", {t: c.execute(f"select count(*) from {t}").fetchone()[0] for t in ["companies", "jobs", "resumes", "referrals", "emails", "events"]})

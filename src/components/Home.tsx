@@ -1,10 +1,10 @@
 "use client";
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AlarmClock, Archive, CheckCircle2, Inbox, Rocket, Search, Send, Sparkles, UserRound } from "lucide-react";
 import { STAGES, TERMINAL_STAGES } from "@/lib/stages";
 import { AddJobModal } from "./AddJobModal";
 import { Drawer } from "./Drawer";
-import { Inbox as JobInbox } from "./Inbox";
 import { JobTable } from "./JobTable";
 import { Shell } from "./Shell";
 import { cx, inputCls, relDay, todayIST } from "./ui";
@@ -32,8 +32,9 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
   const [showArchived, setShowArchived] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [inbox, setInbox] = useState<"matched"|"unmatched"|null>(null);
-  const [unmatchedCount, setUnmatched] = useState(unmatched);
+  const router = useRouter();
+  const goInbox = (tab: "unread"|"unmatched") => router.push(`/inbox?tab=${tab}`);
+  const [unmatchedCount] = useState(unmatched);
   const today = todayIST();
 
   const live = jobs.filter((j) => !j.archived);
@@ -96,7 +97,7 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
 
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5" data-testid="stats">
         {stats.map((s) => (
-          <button key={s.key} data-testid={`stat-${s.key}`} onClick={() => { if (s.key === "mail") { setInbox(unmatchedCount ? "unmatched" : "matched"); return; } setShowArchived(false); setView(s.key); }}
+          <button key={s.key} data-testid={`stat-${s.key}`} onClick={() => { if (s.key === "mail") { goInbox(unmatchedCount ? "unmatched" : "unread"); return; } setShowArchived(false); setView(s.key); }}
             className={cx("text-left rounded-2xl bg-white p-4 ring-1 shadow-sm transition hover:shadow-md", view === s.key ? "ring-indigo-400" : "ring-slate-200")}>
             <div className="flex items-center justify-between">
               <span className="text-sm text-slate-500">{s.label}</span>
@@ -122,7 +123,7 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
                 <UserRound className="size-3.5" />Ask for a referral at {j.company}
               </button>
             ))}
-            {unmatchedCount > 0 && <button onClick={() => setInbox("unmatched")} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium ring-1 ring-amber-200 text-amber-800 hover:bg-amber-50"><Inbox className="size-3.5" />{unmatchedCount} job email{unmatchedCount > 1 ? "s" : ""} not matched to a company yet</button>}
+            {unmatchedCount > 0 && <button onClick={() => goInbox("unmatched")} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium ring-1 ring-amber-200 text-amber-800 hover:bg-amber-50"><Inbox className="size-3.5" />{unmatchedCount} job email{unmatchedCount > 1 ? "s" : ""} not matched to a company yet</button>}
           </div>
         </section>
       )}
@@ -162,9 +163,6 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
 
       <JobTable jobs={filtered} onOpen={setOpenId} onPatch={patchJob} onPatchReferral={patchReferral} />
 
-      {inbox && <JobInbox jobs={jobs} initialTab={inbox} onClose={() => setInbox(null)}
-        onChange={async (_,u) => { setUnmatched(u); await reload(); }}
-        onJob={(id) => { setInbox(null); setOpenId(id); }} />}
       {open && <Drawer job={open} onClose={() => setOpenId(null)} onPatch={patchJob} onPatchReferral={patchReferral} reload={reload} />}
       {adding && <AddJobModal onClose={() => setAdding(false)} onAdded={async (id) => { setAdding(false); await reload(); setShowArchived(false); setView("saved"); setOpenId(id); }} />}
     </Shell>

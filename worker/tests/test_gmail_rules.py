@@ -48,3 +48,9 @@ def test_stage():
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"): f(); print("PASS", n)
+
+def test_receipt_not_interview():
+    from gmail_rules import classify
+    assert classify("Application to Cliperact successfully submitted", "If there's a match, we will make an email introduction. Interview tips.") == "applied_ack"
+    assert classify("Next steps", "We'd like to invite you to a technical interview") == "interview"
+    assert classify("Hello", "5 interview tips for developers") == "other"

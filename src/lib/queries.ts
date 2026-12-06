@@ -7,7 +7,7 @@ export type JobRow = {
   stage: string; priority: number | null; resume_plan: string | null; applied_at: string | null; follow_up_at: string | null;
   blocked_reason: string | null; salary_text: string | null; salary_source_url: string | null;
   notes: string | null; archived: boolean; created_by: string; created_at: string; updated_at: string;
-  resumes: { id: string; label: string; filename: string; created_at: string; base_score: number | null; tailored_score: number | null; reviewer_decision: string | null; change_note: string | null }[];
+  resumes: { id: string; label: string; filename: string; created_at: string; base_score: number | null; tailored_score: number | null; reviewer_decision: string | null; change_note: string | null; report: string | null }[];
   referrals: { id: string; name: string; title: string | null; linkedin_url: string | null; reason: string | null; message: string | null; status: string; sent_at: string | null }[];
   new_emails: number;
   email_count: number;
@@ -20,8 +20,12 @@ export async function listJobs(): Promise<JobRow[]> {
       j.stage, j.blocked_reason, j.salary_text, j.salary_source_url, j.priority, j.resume_plan, j.applied_at, to_char(j.follow_up_at, 'YYYY-MM-DD') as follow_up_at, j.notes, j.archived,
       j.created_by, j.created_at, j.updated_at,
       coalesce((select json_agg(json_build_object('id', r.id, 'label', r.label, 'filename', r.filename, 'created_at', r.created_at,
-        'base_score', r.base_score, 'tailored_score', r.tailored_score, 'reviewer_decision', r.reviewer_decision, 'change_note',
-        case when r.label ilike 'Tailored resume%' then nullif(split_part(split_part(coalesce(r.report,''), '**Draft changes:** ', 2), E'\n', 1),'')
+        'base_score', r.base_score, 'tailored_score', r.tailored_score, 'reviewer_decision', r.reviewer_decision,
+        'report', r.report,
+        'change_note',
+        case when coalesce(r.report,'') like '%**What changed:** %' then nullif(split_part(split_part(r.report, '**What changed:** ', 2), E'\n', 1),'')
+        when r.label ilike 'Tailored resume%' then nullif(split_part(split_part(coalesce(r.report,''), '**Draft changes:** ', 2), E'\n', 1),'')
+        when r.label ilike 'Original kept%' then coalesce(nullif(split_part(split_part(coalesce(r.report,''), '**Original kept.** ', 2), E'\n', 1),''), 'Original kept.')
         when r.label ilike 'Base resume after review%' and r.reviewer_decision = 'reject' then 'Original kept — the draft did not pass review.'
         when r.label ilike 'Base resume after review%' then 'Original kept — the draft did not improve keyword coverage.'
         when r.label ilike 'Base resume%' then 'Original kept — no tailoring needed.'

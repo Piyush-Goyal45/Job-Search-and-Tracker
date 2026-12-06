@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Briefcase, CircleHelp, Download, MessageCircle, KanbanSquare, LayoutDashboard, LogOut, Plus } from "lucide-react";
+import { Briefcase, CircleHelp, Download, Inbox, MessageCircle, KanbanSquare, LayoutDashboard, LogOut, Plus } from "lucide-react";
 import { STAGES } from "@/lib/stages";
 import { Modal } from "./Modal";
 import { Button, cx } from "./ui";
@@ -31,6 +31,7 @@ export function Shell({ children, onAdd, slackThread }: { children: React.ReactN
   const nav = [
     { href: "/", label: "Home", icon: LayoutDashboard },
     { href: "/board", label: "Board", icon: KanbanSquare },
+    { href: "/inbox", label: "Inbox", icon: Inbox },
   ];
   return (
     <div className="min-h-screen" data-hydrated={ready ? "1" : undefined}>

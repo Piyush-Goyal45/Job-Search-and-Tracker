@@ -10,16 +10,22 @@ RULES = [
     ("rejection", re.compile(r"unfortunately|regret to inform|not (be )?moving forward|decided (to|not to) (move forward|proceed)|not been selected|will not be progressing|position has been filled|other candidates whose", re.I)),
     ("interview", re.compile(r"\binterview\b|schedule (a|your) (call|chat|meeting)|your availability|calendar invite|technical round|hr round", re.I)),
     ("assessment", re.compile(r"assessment|coding (test|challenge|round)|hackerrank|hackerearth|codility|codesignal|mettl|online test|take-home|assignment", re.I)),
-    ("applied_ack", re.compile(r"application (was |has been )?(sent|received|submitted)|thank(s| you) for (applying|your application|your interest)|we (have )?received your application|your application to|successfully applied", re.I)),
+    ("applied_ack", re.compile(r"application (was |has been )?(sent|received|submitted)|application to .{1,80}? (successfully )?(sent|received|submitted)|successfully submitted|thank(s| you) for (applying|your application|your interest)|we (have )?received your application|your application to|successfully applied", re.I)),
 ]
 
 def is_alert(sender: str, subject: str) -> bool:
     return bool(ALERT_SENDERS.search(sender or "") or ALERT_SUBJECT.search(subject or ""))
 
+BODY_INTERVIEW = re.compile(r"(invite|invitation|invited|like) (you )?(to|for) (an? |the |your )?(\w+ )?interview|interview (is )?(scheduled|invitation|invite)|schedule (a|your|an) (call|chat|meeting|interview)|share your availability|calendar invite|technical round|hr round", re.I)
+
 def classify(subject: str, body: str) -> str:
-    text = f"{subject}\n{body[:3000]}"
+    """Subject first; the body can't turn a receipt into an interview (kept in step with src/lib/gmail-rules.ts)."""
     for kind, rx in RULES:
-        if rx.search(text):
+        if rx.search(subject or ""):
+            return kind
+    b = (body or "")[:3000]
+    for kind, rx in RULES:
+        if (BODY_INTERVIEW if kind == "interview" else rx).search(b):
             return kind
     return "other"
 

@@ -10,8 +10,22 @@ const RULES = [
   ["rejection", /unfortunately|regret to inform|not (be )?moving forward|decided not to (move forward|proceed)|not been selected|will not be progressing|position has been filled|other candidates whose/i],
   ["interview", /\binterview\b|schedule (a|your) (call|chat|meeting)|your availability|calendar invite|technical round|hr round/i],
   ["assessment", /assessment|coding (test|challenge|round)|hackerrank|hackerearth|codility|codesignal|mettl|online test|take-home|assignment/i],
-  ["applied_ack", /application (was |has been )?(sent|received|submitted)|thank(s| you) for (applying|your application|your interest)|we (have )?received your application|your application to|successfully applied/i],
+  ["applied_ack", /application (was |has been )?(sent|received|submitted)|application to .{1,80}? (successfully )?(sent|received|submitted)|successfully submitted|thank(s| you) for (applying|your application|your interest)|we (have )?received your application|your application to|successfully applied/i],
 ] as const;
+// In the body, an interview needs an explicit invitation; marketing footers ("interview tips") and receipts must not count.
+const BODY_INTERVIEW = /(invite|invitation|invited|like) (you )?(to|for) (an? |the |your )?(\w+ )?interview|interview (is )?(scheduled|invitation|invite)|schedule (a|your|an) (call|chat|meeting|interview)|share your availability|calendar invite|technical round|hr round/i;
+
+export function classify(subject: string, body: string) {
+  // The subject states what the email is. Only fall back to the body when the subject is neutral,
+  // and never let the body upgrade an application receipt to an interview (6 Dec: Wellfound receipt -> Interview).
+  const bySubject = RULES.find(([, rx]) => rx.test(subject))?.[0];
+  if (bySubject) return bySubject;
+  const b = body.slice(0, 3000);
+  for (const [kind, rx] of RULES) {
+    if (kind === "interview" ? BODY_INTERVIEW.test(b) : rx.test(b)) return kind;
+  }
+  return "other";
+}
 export const ORDER = ["saved","tailoring","ready","blocked","applied","screening","interview","offer","rejected","ghosted"];
 const TARGET: Record<string,string> = { applied_ack: "applied", assessment: "screening", interview: "interview", rejection: "rejected", offer: "offer" };
 type Follow = { id: string; companyId: string; title: string; externalId?: string };
@@ -19,8 +33,7 @@ type Company = { id: string; name: string };
 
 export function identify(sender: string, subject: string, body: string, companies: Company[], jobs: Follow[], html = "") {
   if (ALERT_FROM.test(sender) || ALERT_SUBJECT.test(subject) || PROMO.test(subject)) return null;
-  const text = subject + "\n" + body.slice(0, 3000);
-  const kind = RULES.find(([, rx]) => rx.test(text))?.[0] ?? "other";
+  const kind = classify(subject, body);
   const hay = " "+normCompany(subject+" "+body.slice(0,4000))+" ";
   const domain = sender.split("@").at(-1)?.toLowerCase().replace(/[-.]/g,"") ?? "";
   const candidates = companies.map((c) => {

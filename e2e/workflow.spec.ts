@@ -111,3 +111,59 @@ test("W8 Home shows application stats (today, week, total, platforms)", async ({
   await expect(box.getByTestId("applied-by-platform")).toBeVisible();
   await page.screenshot({ path: "test-results/home-stats.png", fullPage: false });
 });
+
+test("W9 settings: profile, AI choice, keys masked, extension token guards the autofill API", async ({ page, request }) => {
+  await login(page);
+  await page.goto("/settings");
+  await expect(page.getByTestId("ai-settings")).toBeVisible();
+  await expect(page.getByTestId("ai-provider").locator("option")).toHaveCount(4);
+  const notice = `${30 + (Date.now() % 50)} days`;
+  await page.getByTestId("p-notice_period").fill(notice);
+  await page.getByTestId("profile-save").click();
+  await expect(page.getByText("Details saved")).toBeVisible();
+  const settingsResp = page.waitForResponse((r) => r.url().endsWith("/api/settings") && r.request().method() === "GET");
+  await page.reload();
+  const sr = await settingsResp;
+  expect(sr.status(), await sr.text()).toBe(200);
+  await expect(page.getByTestId("p-notice_period")).toHaveValue(notice);
+  const html = await page.content();
+  if (process.env.GEMINI_API_KEY) expect(html).not.toContain(process.env.GEMINI_API_KEY);
+  expect((await request.get("/api/autofill/profile", { headers: { cookie: "" } })).status()).toBe(401);
+  await page.getByTestId("token-btn").click();
+  const token = (await page.getByTestId("new-token").textContent())!.trim();
+  expect(token).toMatch(/^cr_/);
+  const ok = await request.get("/api/autofill/profile", { headers: { authorization: `Bearer ${token}`, cookie: "" } });
+  expect(ok.status()).toBe(200);
+  const body = await ok.json();
+  expect(body.profile.notice_period).toBe(notice);
+  expect(body.profile.resume_facts).toBeUndefined();
+  expect((await request.get("/api/autofill/profile", { headers: { authorization: "Bearer cr_wrong", cookie: "" } })).status()).toBe(401);
+});
+
+test("W10 Do Not Claim check and key encryption", async () => {
+  const { dncViolations } = await import("../src/lib/dnc");
+  expect(dncViolations("I built REST APIs in Node.js and Java services", "Tell us about your backend work")).toContain("java");
+  expect(dncViolations("I haven't used Kubernetes in production, but I deployed with Docker Compose", "Do you know Kubernetes?")).toEqual([]);
+  expect(dncViolations("I use JavaScript and TypeScript daily", "Which languages?")).toEqual([]);
+  process.env.SESSION_SECRET ||= "unit-test-secret";
+  const { encrypt, decrypt } = await import("../src/lib/crypto-box");
+  const blob = encrypt("sk-test-123456");
+  expect(blob).not.toContain("sk-test");
+  expect(decrypt(blob)).toBe("sk-test-123456");
+});
+
+test("W11 a job's Answers tab writes and saves an answer with the configured AI", async ({ page }) => {
+  test.skip(!process.env.GEMINI_API_KEY, "needs GEMINI_API_KEY");
+  test.setTimeout(120_000);
+  await login(page);
+  await page.goto("/");
+  await page.getByText("Bain & Company").first().click();
+  await page.getByRole("tab", { name: /Answers/ }).click();
+  await page.getByTestId("answer-question").fill("Why do you want to join Bain & Company in this role?");
+  await page.getByTestId("answer-ask").click();
+  const saved = page.getByTestId("saved-answer").first();
+  await expect(saved).toBeVisible({ timeout: 90_000 });
+  const text = (await saved.textContent()) ?? "";
+  expect(text.length).toBeGreaterThan(80);
+  expect(text).not.toMatch(/\b(Java(?!Script)|Python|Kubernetes|Redux)\b/);
+});

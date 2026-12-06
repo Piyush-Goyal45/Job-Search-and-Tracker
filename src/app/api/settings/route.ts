@@ -1,0 +1,20 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { EMPTY_PROFILE, PROVIDERS, PROVIDER_LABEL, REASONING, allSettings, extensionTokenInfo, getAI, getProfile, keyStatus, saveAI, saveProfile } from "@/lib/settings";
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const all = await allSettings();
+  const [profile, ai, keys, token] = await Promise.all([getProfile(all), getAI(all), keyStatus(all), extensionTokenInfo(all)]);
+  return NextResponse.json({ profile, ai, keys, token, providers: PROVIDERS.map((p) => ({ id: p, label: PROVIDER_LABEL[p] })), reasoning: REASONING });
+}
+const ProfileS = z.object(Object.fromEntries(Object.entries(EMPTY_PROFILE).map(([k, v]) => [k, typeof v === "boolean" ? z.boolean().optional() : z.string().max(k === "resume_facts" ? 40000 : 2000).optional()])));
+const AIS = z.object({ provider: z.enum(PROVIDERS), model: z.string().min(1).max(120), reasoning: z.enum(REASONING) });
+export async function PUT(req: Request) {
+  const body = await req.json().catch(() => ({}));
+  const p = z.object({ profile: ProfileS.optional(), ai: AIS.optional() }).safeParse(body);
+  if (!p.success) return NextResponse.json({ error: "Invalid settings" }, { status: 400 });
+  if (p.data.profile) await saveProfile(p.data.profile as never);
+  if (p.data.ai) await saveAI(p.data.ai);
+  return NextResponse.json({ ok: true });
+}

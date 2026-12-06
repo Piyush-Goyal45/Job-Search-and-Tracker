@@ -8,7 +8,7 @@ export const sql: postgres.Sql =
   g.__sql ??
   (g.__sql = postgres(process.env.DATABASE_URL as string, {
     prepare: false,
-    max: 3,
+    max: 8, // more than 3 parallel queries were pipelined and could stall behind the Supabase pooler (6 Dec)
     idle_timeout: 20,
     connect_timeout: 15,
     connection: { search_path: `${SCHEMA},pg_catalog` },

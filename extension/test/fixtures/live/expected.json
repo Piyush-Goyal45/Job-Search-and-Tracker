@@ -1,0 +1,489 @@
+{
+ "ashby_ramp.html": [
+  [
+   "OverviewApplication",
+   "file_other",
+   "check"
+  ],
+  [
+   "Legal Name",
+   "full_name",
+   "fill"
+  ],
+  [
+   "Email",
+   "email",
+   "fill"
+  ],
+  [
+   "Phone",
+   "phone",
+   "fill"
+  ],
+  [
+   "SMS",
+   null,
+   "ai"
+  ],
+  [
+   "WhatsApp",
+   null,
+   "ai"
+  ],
+  [
+   "Where do you plan on working from (for payroll tax purposes)",
+   "city",
+   "fill"
+  ],
+  [
+   "Resume",
+   "resume",
+   "pending"
+  ],
+  [
+   "LinkedIn Profile",
+   "linkedin",
+   "fill"
+  ],
+  [
+   "Cover Letter",
+   "cover_letter_file",
+   "check"
+  ],
+  [
+   "Please elaborate on your experience building software in AWS",
+   null,
+   "ai"
+  ],
+  [
+   "Here's some text encoded in a common format. Figure out the ",
+   null,
+   "ai"
+  ],
+  [
+   "In the above question, we ask you to figure out a secret to ",
+   null,
+   "ai"
+  ],
+  [
+   "We believe exceptional performance in one area is a good ind",
+   null,
+   "ai"
+  ]
+ ],
+ "greenhouse_eu_groww.html": [
+  [
+   "First Name",
+   "first_name",
+   "fill"
+  ],
+  [
+   "Last Name",
+   "last_name",
+   "fill"
+  ],
+  [
+   "Email",
+   "email",
+   "fill"
+  ],
+  [
+   "Country",
+   "country",
+   "fill"
+  ],
+  [
+   "Phone",
+   "phone",
+   "fill"
+  ],
+  [
+   "Location (City)",
+   "city",
+   "fill"
+  ],
+  [
+   "Attach",
+   "resume",
+   "pending"
+  ],
+  [
+   "LinkedIn Profile Link",
+   "linkedin",
+   "fill"
+  ],
+  [
+   "What is the notice period in your current employment?",
+   "notice",
+   "fill"
+  ],
+  [
+   "Do you have a relative/ family member working currently in G",
+   null,
+   "ai"
+  ],
+  [
+   "Have you previously been employed by Groww in any capacity (",
+   null,
+   "ai"
+  ],
+  [
+   "Do you provide your consent for us to conduct your backgroun",
+   null,
+   "ai"
+  ]
+ ],
+ "greenhouse_gitlab.html": [
+  [
+   "First Name",
+   "first_name",
+   "fill"
+  ],
+  [
+   "Last Name",
+   "last_name",
+   "fill"
+  ],
+  [
+   "Email",
+   "email",
+   "fill"
+  ],
+  [
+   "Country",
+   "country",
+   "fill"
+  ],
+  [
+   "Phone",
+   "phone",
+   "fill"
+  ],
+  [
+   "Attach",
+   "resume",
+   "pending"
+  ],
+  [
+   "Attach",
+   "cover_letter_file",
+   "check"
+  ],
+  [
+   "What is your current country of residence?",
+   "country",
+   "fill"
+  ],
+  [
+   "LinkedIn Profile",
+   "linkedin",
+   "fill"
+  ],
+  [
+   "What's the name you'd prefer us to use throughout the interv",
+   "preferred_name",
+   "fill"
+  ],
+  [
+   "Are you subject to any employment agreements and/or post-emp",
+   null,
+   "ai"
+  ],
+  [
+   "It is important to us to create an accessible and inclusive ",
+   null,
+   "ai"
+  ],
+  [
+   "What is your GitLab username?",
+   null,
+   "ai"
+  ],
+  [
+   "Will you now or in the future require sponsorship for a visa",
+   "sponsorship",
+   "fill"
+  ],
+  [
+   "Have you previously worked at or consulted for GitLab?",
+   null,
+   "ai"
+  ],
+  [
+   "Do you reside in the United States or Canada?",
+   null,
+   "ai"
+  ],
+  [
+   "Gender",
+   "gender",
+   "fill"
+  ],
+  [
+   "Are you Hispanic/Latino?",
+   "race",
+   "fill"
+  ],
+  [
+   "Veteran Status",
+   "veteran",
+   "fill"
+  ]
+ ],
+ "greenhouse_razorpay.html": [
+  [
+   "First Name",
+   "first_name",
+   "fill"
+  ],
+  [
+   "Last Name",
+   "last_name",
+   "fill"
+  ],
+  [
+   "Email",
+   "email",
+   "fill"
+  ],
+  [
+   "Country",
+   "country",
+   "fill"
+  ],
+  [
+   "Phone",
+   "phone",
+   "fill"
+  ],
+  [
+   "Attach",
+   "resume",
+   "pending"
+  ],
+  [
+   "Company name",
+   "current_company",
+   "fill"
+  ],
+  [
+   "Title",
+   "current_title",
+   "fill"
+  ],
+  [
+   "Start date month",
+   "exp_date",
+   "check"
+  ],
+  [
+   "Start date year",
+   "exp_date",
+   "check"
+  ],
+  [
+   "End date month",
+   "exp_date",
+   "check"
+  ],
+  [
+   "End date year",
+   "exp_date",
+   "check"
+  ],
+  [
+   "LinkedIn Profile",
+   "linkedin",
+   "fill"
+  ],
+  [
+   "Portfolio Link",
+   "portfolio",
+   "fill"
+  ],
+  [
+   "Total Years of Experience",
+   "total_exp",
+   "fill"
+  ],
+  [
+   "Current Career Stage",
+   null,
+   "ai"
+  ],
+  [
+   "Gender",
+   "gender",
+   "fill"
+  ],
+  [
+   "Current Industry",
+   null,
+   "ai"
+  ],
+  [
+   "Current Designation",
+   "current_title",
+   "fill"
+  ],
+  [
+   "Current Location",
+   "city",
+   "fill"
+  ],
+  [
+   "Mention your current CTC",
+   "current_ctc",
+   "fill"
+  ],
+  [
+   "Mention your expected ctc",
+   "expected_ctc",
+   "fill"
+  ],
+  [
+   "Notice Period",
+   "notice",
+   "fill"
+  ]
+ ],
+ "lever_cred.html": [
+  [
+   "Resume/CV ✱ ATTACH RESUME/CV",
+   "resume",
+   "pending"
+  ],
+  [
+   "Full name",
+   "full_name",
+   "fill"
+  ],
+  [
+   "Email",
+   "email",
+   "fill"
+  ],
+  [
+   "Phone",
+   "phone",
+   "fill"
+  ],
+  [
+   "Current location",
+   "city",
+   "fill"
+  ],
+  [
+   "Current company",
+   "current_company",
+   "fill"
+  ],
+  [
+   "LinkedIn URL",
+   "linkedin",
+   "fill"
+  ],
+  [
+   "GitHub URL",
+   "github",
+   "fill"
+  ],
+  [
+   "Portfolio URL",
+   "portfolio",
+   "fill"
+  ]
+ ],
+ "workable_job.html": [
+  [
+   "First name",
+   "first_name",
+   "fill"
+  ],
+  [
+   "Last name",
+   "last_name",
+   "fill"
+  ],
+  [
+   "Email",
+   "email",
+   "fill"
+  ],
+  [
+   "Headline",
+   "current_title",
+   "fill"
+  ],
+  [
+   "Phone",
+   "phone",
+   "fill"
+  ],
+  [
+   "Address",
+   "address",
+   "check"
+  ],
+  [
+   "city",
+   "city",
+   "fill"
+  ],
+  [
+   "postcode",
+   "pincode",
+   "check"
+  ],
+  [
+   "country",
+   "country",
+   "fill"
+  ],
+  [
+   "Photo Choose file",
+   "file_other",
+   "check"
+  ],
+  [
+   "Summary",
+   null,
+   "ai"
+  ],
+  [
+   "Resume Choose file",
+   "resume",
+   "pending"
+  ],
+  [
+   "Cover letter",
+   "cover_letter_file",
+   "check"
+  ],
+  [
+   "Salary Range",
+   "expected_ctc",
+   "fill"
+  ],
+  [
+   "Do you live in the United States?",
+   null,
+   "ai"
+  ],
+  [
+   "Are you legally authorized to work in the United States?",
+   "work_auth",
+   "fill"
+  ],
+  [
+   "Will you now, or in the future, require sponsorship for empl",
+   "sponsorship",
+   "fill"
+  ],
+  [
+   "Were you referred to this job by a Mindex employee? If so, w",
+   "referred_by",
+   "check"
+  ]
+ ]
+}

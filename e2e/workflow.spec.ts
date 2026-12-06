@@ -129,6 +129,7 @@ test("W9 settings: profile, AI choice, keys masked, extension token guards the a
   const html = await page.content();
   if (process.env.GEMINI_API_KEY) expect(html).not.toContain(process.env.GEMINI_API_KEY);
   expect((await request.get("/api/autofill/profile", { headers: { cookie: "" } })).status()).toBe(401);
+  page.once("dialog", (d) => d.accept());   // a token may already exist (other specs): confirm replacing it
   await page.getByTestId("token-btn").click();
   const token = (await page.getByTestId("new-token").textContent())!.trim();
   expect(token).toMatch(/^cr_/);

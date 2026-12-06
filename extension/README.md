@@ -1,0 +1,34 @@
+# dot Apply Assistant (Chrome extension)
+
+Fills job applications from your Company Records profile when **you** press Start. It never presses Next, Save or Submit.
+
+## Install (once)
+1. Chrome → `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → pick this `extension/` folder.
+2. Dashboard → **Settings → Chrome extension → Create token**, copy it.
+3. Extension options (right-click the dot icon → Options): dashboard URL `https://company-records-opal.vercel.app`, paste the token, **Save and test**. It should say "Connected. Filling as <your name>".
+
+After pulling a new version: `chrome://extensions` → the reload ↻ icon on dot Apply Assistant.
+
+## Use
+1. Open the application form (Easy Apply modal, Naukri chatbot, Workday page…).
+2. Click the dot icon or press **Alt+Shift+F**.
+3. The panel shows every field: green = filled from your profile, blue = corrected (the site pre-filled something wrong), purple = AI answer (read it), yellow = for you, red = couldn't fill.
+   Edit any value in the panel, or **Rewrite with AI**. Click a label to jump to the field.
+4. If the job wasn't matched automatically, search for it in the panel and pick it (answers and the tailored resume then use it).
+5. Submit yourself, then **Mark applied** (sets the stage and applied date in the dashboard).
+6. Multi-page flows (LinkedIn, Indeed, Workday, Naukri questions) continue on the next page/question until you close the panel (✕).
+**Capture for dot** sends only the form's structure (labels, field types, options; never your answers) so dot can add a test for a site that misbehaves.
+
+## Files
+- `core.js`: form engine without chrome APIs (scan, classify, match options, set values for React/Angular/Vue, custom dropdowns, typeaheads, shadow DOM).
+- `content.js`: runs in every frame after Start; the review panel (shadow DOM, top frame).
+- `background.js`: service worker; the only place the token is used (`/api/autofill/*`).
+
+## Tests
+```
+npx playwright test -c extension/test/playwright.config.ts           # rules + 15 platform replicas + 6 saved real forms
+LIVE=1 npx playwright test -c extension/test/playwright.config.ts    # also opens 5 real public forms (fills only, never submits)
+E2E_DB_SCHEMA=test_ext npx playwright test e2e/autofill.spec.ts e2e/extension.spec.ts   # API + the real unpacked extension (test schema only)
+```
+`extension/test/dump.mjs <file.html> [host]` prints how the engine reads a form; `make-baseline.mjs` refreshes `fixtures/live/expected.json` after a reviewed rule change.
+Replica forms in `fixtures/synthetic/` reproduce sign-in-only sites (LinkedIn, Naukri, Indeed, Workday, iCIMS, Taleo, SuccessFactors, SmartRecruiters, BambooHR, Internshala, Wellfound, Foundit, Shine, Apna, Hirist) including their widget behaviour (`widgets.js`).

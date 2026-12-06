@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Software Engineer - Naukri.com</title></head><body>
+<!-- Replica of Naukri's apply chatbot drawer. One recruiter question at a time: radio chips, checkbox chips or a contenteditable box.
+     "Save" is the user's click; the next question then appears (the extension must pick it up by itself and never press Save). -->
+<input class="suggestor-input" placeholder="Enter skills / designations / companies" name="qp">
+<div class="chatbot_DrawerContentWrapper">
+ <div class="chatbot_MessageContainer"><ul id="msgs">
+  <li class="botItem chatbot_ListItem"><div class="botMsg msg"><span>Hi Vishal, thank you for showing interest. Kindly answer all the recruiter's questions to successfully apply for the job.</span></div></li>
+ </ul></div>
+ <div class="chatbot_InputContainer" id="input"></div>
+ <div class="sendMsgbtn_container"><div class="sendMsg" id="save" data-nav="save">Save</div></div>
+</div>
+<script src="widgets.js"></script>
+<script>
+const Q = [
+  { q: "What is your notice period?", radio: ["Immediate", "15 Days or less", "1 Month", "2 Months", "3 Months"] },
+  { q: "What is your current CTC in lakhs per annum?", text: true },
+  { q: "Please describe a project where you used Node.js in production.", text: true },
+  { q: "Which of these technologies have you worked with?", check: ["React", "Angular", "Node.js", "Java"] },
+];
+let n = 0; window.__answers = [];
+function show() {
+  const step = Q[n]; const box = document.getElementById("input"); box.innerHTML = "";
+  if (!step) { box.innerHTML = "<p>Thank you. Applied!</p>"; return; }
+  const li = document.createElement("li"); li.className = "botItem chatbot_ListItem"; li.innerHTML = `<div class="botMsg msg"><span>${step.q}</span></div>`; document.getElementById("msgs").appendChild(li);
+  if (step.radio) box.innerHTML = `<div class="singleselect-radiobutton-container">${step.radio.map((o, i) => `<div class="ssrc__radio-btn-container"><input type="radio" id="r${n}_${i}" name="radio-button" value="${o}"><label for="r${n}_${i}">${o}</label></div>`).join("")}</div>`;
+  if (step.check) box.innerHTML = `<div class="multicheckboxes-container">${step.check.map((o, i) => `<div class="mcc__checkbox-container"><input type="checkbox" id="c${n}_${i}" name="checkbox-button" value="${o}"><label for="c${n}_${i}">${o}</label></div>`).join("")}</div>`;
+  if (step.text) box.innerHTML = `<div class="textArea" contenteditable="true" data-placeholder="Type message here..." id="userInput__${n}"></div>`;
+}
+window.__userSave = () => {   // what the user's Save click records
+  const box = document.getElementById("input");
+  const v = Q[n].text ? box.querySelector(".textArea").textContent : [...box.querySelectorAll("input:checked")].map((i) => i.value).join(",");
+  window.__answers.push([Q[n].q, v]); n++; show();
+};
+show();
+</script></body></html>

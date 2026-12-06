@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Application - SmartRecruiters</title></head><body>
+<!-- Replica of SmartRecruiters oneclick-ui: inputs live inside open shadow roots of spl-* web components. -->
+<oc-oneclick-form>
+ <spl-input id="w-fn" data-label="First name"></spl-input><spl-input id="w-ln" data-label="Last name"></spl-input>
+ <spl-input id="w-em" data-label="Email" data-type="email"></spl-input><spl-input id="w-ph" data-label="Phone" data-type="tel"></spl-input>
+ <spl-input id="w-ci" data-label="City"></spl-input><spl-input id="w-li" data-label="LinkedIn profile"></spl-input>
+ <spl-textarea id="w-msg" data-label="Message to the Hiring Team"></spl-textarea>
+ <input type="file" id="sr-resume" aria-label="Upload resume">
+ <button data-nav="next">Next</button>
+</oc-oneclick-form>
+<script>
+for (const host of document.querySelectorAll("spl-input, spl-textarea")) {
+  const r = host.attachShadow({ mode: "open" }); const id = host.id + "-i"; const tag = host.tagName === "SPL-TEXTAREA" ? "textarea" : "input";
+  r.innerHTML = `<label for="${id}">${host.dataset.label}</label><${tag} id="${id}" name="${host.id}" ${host.dataset.type ? `type="${host.dataset.type}"` : ""} data-react></${tag}>`;
+}
+</script>
+<script src="widgets.js"></script>
+<script>document.querySelectorAll("spl-input, spl-textarea").forEach((h) => h.shadowRoot.querySelectorAll("[data-react]").forEach(reactify));</script>
+</body></html>

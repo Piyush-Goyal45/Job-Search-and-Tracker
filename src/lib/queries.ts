@@ -37,7 +37,7 @@ export async function listJobs(): Promise<JobRow[]> {
       coalesce((select json_agg(json_build_object('id', f.id, 'name', f.name, 'title', f.title, 'linkedin_url', f.linkedin_url,
         'reason', f.reason, 'message', f.message, 'status', f.status, 'sent_at', f.sent_at) order by f.created_at)
         from referrals f where f.job_id = j.id), '[]') as referrals,
-      (select count(*) from emails e where e.job_id = j.id and e.needs_review)::int as new_emails,
+      (select count(*) from emails e where e.job_id = j.id and e.category = 'action' and e.done_at is null)::int as new_emails,
       (select count(*) from emails e where e.job_id = j.id)::int as email_count
     from jobs j left join companies c on c.id = j.company_id
     order by j.archived, coalesce(j.priority, 9), j.created_at desc`;
@@ -54,7 +54,7 @@ export async function listJobs(): Promise<JobRow[]> {
 export async function getJobDetail(id: string) {
   const [job] = await sql`select j.id, j.jd_text from jobs j where j.id = ${id}`;
   if (!job) return null;
-  const emails = await sql`select id, from_addr, subject, snippet, received_at, kind, needs_review from emails where job_id = ${id} order by received_at desc nulls last`;
+  const emails = await sql`select id, from_addr, from_name, subject, snippet, received_at, kind, needs_review, category, summary, due_text, action_link, done_at from emails where job_id = ${id} and coalesce(category,'') <> 'noise' order by received_at desc nulls last`;
   const events = await sql`select id::text, actor, type, detail, created_at from events where job_id = ${id} order by created_at desc limit 100`;
   return { jd_text: job.jd_text as string | null, emails, events };
 }

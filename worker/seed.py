@@ -52,11 +52,23 @@ if schema != "public" and (schema == "test" or "--fixtures" in sys.argv):
     j = c.execute("select j.id from jobs j join companies c on c.id=j.company_id where c.name ilike 'Bain%%'").fetchone()[0]
     c.execute("""insert into referrals(job_id,name,title,linkedin_url,reason,message) values (%s,'Test Person','Software Engineer',
         'https://www.linkedin.com/in/test-person','LPU alumnus on the PEG team','Hi Test, I noticed you are on the PEG tech team at Bain. Would you be open to referring me?')""", (j,))
-    c.execute("""insert into emails(gmail_msgid,job_id,from_addr,subject,snippet,received_at,kind) values
-        ('test-1',%s,'careers@bain.com','Thank you for applying','We received your application',now(),'applied_ack')""", (j,))
+    c.execute("""insert into emails(gmail_msgid,job_id,from_addr,from_name,to_addr,subject,snippet,body_text,received_at,kind,needs_review,category,triage_state) values
+        ('test-1',%s,'careers@bain.com','Bain Careers','candidate@example.com','Thank you for applying','We received your application',
+         'We received your application. Our team will review it.',now() - interval '2 hours','applied_ack',false,'receipt','rules')""", (j,))
+    c.execute("""insert into emails(gmail_msgid,job_id,from_addr,from_name,subject,snippet,body_text,received_at,kind,needs_review,category,triage_state,summary) values
+        ('1883000000000000003',%s,'talent@bain.com','Bain Talent','Update on your application','Unfortunately we will not be moving forward',
+         'Unfortunately we will not be moving forward with your application.',now() - interval '1 hour','rejection',true,'update','ai','Bain is not moving forward with this application.')""", (j,))
     c.execute("update jobs set follow_up_at=current_date - 1 where id=%s", (j,))
-    c.execute("""insert into emails(gmail_msgid,from_addr,subject,snippet,received_at,kind)
-        values ('1883000000000000001','recruiter@example.org','Software Engineer application received','Application received',now(),'applied_ack')""")
+    c.execute("""insert into emails(gmail_msgid,from_addr,from_name,to_addr,cc_addr,subject,snippet,body_text,body_html,attachments,received_at,kind,needs_review,
+        category,triage_state,summary,due_text,action_link) values ('1883000000000000001','priya@acme-talent.example','Priya Nair','Vishal Sharma <candidate@example.com>',
+        'hiring@acme-talent.example','Online assessment for Software Engineer','Please complete the online assessment','Hi Vishal, please complete the online assessment.',
+        '<p>Hi Vishal,</p><p>Please complete the <b>online assessment</b> by 10 Dec.</p><p><a href="https://www.hackerrank.com/test/acme-sde">Start the test</a></p><script>document.body.innerHTML="hacked"</script>',
+        '[{"name":"Assessment_Guide.pdf","type":"application/pdf","size":20480}]',now(),'assessment',true,'action','ai',
+        'HackerRank online assessment for Software Engineer, 90 minutes.','10 Dec 2026, 11:59 PM IST','https://www.hackerrank.com/test/acme-sde')""")
+    c.execute("""insert into emails(gmail_msgid,from_addr,subject,snippet,body_text,received_at,kind,needs_review,category,triage_state) values
+        ('1883000000000000002','resumenc@naukri.com','Vishal, recruiters can''t see you!!','Update your profile','Update your profile so recruiters can see you.',now() - interval '3 hours','other',false,'noise','rules')""")
+    c.execute("""insert into emails(gmail_msgid,from_addr,subject,snippet,body_text,received_at,kind,needs_review,category,triage_state) values
+        ('1883000000000000004','hr@pending.example','Next steps for your application','Could you share your availability','Could you share your availability this week?',now() - interval '30 minutes','other',true,'action','pending')""")
     c.execute("update jobs set salary_text='₹12 lakh–₹15 lakh/year',salary_source_url=url where id=%s", (j,))
 c.commit()
 print(schema, "seeded jobs:", n, "| totals:", {t: c.execute(f"select count(*) from {t}").fetchone()[0] for t in ["companies", "jobs", "resumes", "referrals", "emails", "events"]})

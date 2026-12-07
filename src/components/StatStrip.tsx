@@ -20,7 +20,7 @@ const ITEMS: { key: StatKey; label: string; short: string; icon: typeof Rocket; 
   { key: "applied", label: "Applied", short: "Applied", icon: Send, tone: "text-sky-600 bg-sky-50" },
   { key: "process", label: "In process", short: "In process", icon: Sparkles, tone: "text-indigo-600 bg-indigo-50" },
   { key: "due", label: "Follow-ups due", short: "Follow-ups", icon: AlarmClock, tone: "text-rose-600 bg-rose-50" },
-  { key: "mail", label: "New emails", short: "Emails", icon: Inbox, tone: "text-amber-600 bg-amber-50" },
+  { key: "mail", label: "Emails need action", short: "Need action", icon: Inbox, tone: "text-amber-600 bg-amber-50" },
 ];
 
 /** Slim summary row shown at the top of Home and Board. Scrolls sideways on a phone instead of stacking. */

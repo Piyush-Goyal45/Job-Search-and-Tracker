@@ -1,34 +1,71 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ExternalLink, MailCheck, MailOpen, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, ChevronDown, Clock, ExternalLink, Inbox as InboxIcon, Link2, Loader2, Mail, MailOpen,
+  Newspaper, Paperclip, RefreshCw, Search, Sparkles, Undo2 } from "lucide-react";
 import { AddJobModal } from "./AddJobModal";
 import { Drawer } from "./Drawer";
 import { Shell } from "./Shell";
-import { Button, cx, fmtDateTime } from "./ui";
+import { Button, cx } from "./ui";
 import { useJobs, type JobRow } from "./useJobs";
 import { gmailLink } from "@/lib/gmail-link";
 
-type Mail = { id:string; gmail_msgid:string|null; job_id:string|null; from_addr:string|null; subject:string|null; snippet:string|null; received_at:string|null; kind:string; needs_review:boolean; company:string|null; job_title:string|null };
-type InboxData = { messages:Mail[]; newCount:number; unmatched:number; lastSync:string|null };
-export type InboxTab = "unread"|"read"|"unmatched";
-const TABS: { key:InboxTab; label:string; hint:string }[] = [
-  { key:"unread", label:"Matched · not read", hint:"Linked to a job and not marked read yet." },
-  { key:"read", label:"Matched · read", hint:"Linked to a job and already read." },
-  { key:"unmatched", label:"Unmatched", hint:"Job-related, but not linked to a job yet. Link it or dismiss it." },
+type Category = "action" | "update" | "receipt" | "noise";
+type Mail = { id:string; gmail_msgid:string|null; job_id:string|null; from_addr:string|null; from_name:string|null; subject:string|null; snippet:string|null;
+  received_at:string|null; kind:string; needs_review:boolean; category:Category; triage_state:string; summary:string|null; due_text:string|null;
+  action_link:string|null; done_at:string|null; attachment_count:number; company:string|null; job_title:string|null };
+type Full = Mail & { to_addr:string|null; cc_addr:string|null; body_text:string|null; body_html:string|null; attachments:{ name:string; type?:string; size?:number|null }[] };
+type InboxData = { messages:Mail[]; actionCount:number; pending:number; lastSync:string|null };
+export type InboxTab = "action"|"update"|"receipt"|"done"|"noise"|"all";
+
+const TABS: { key:InboxTab; label:string; hint:string; icon:typeof Mail }[] = [
+  { key:"action", label:"Needs action", hint:"Interviews, assessments, take-homes, recruiter requests and offers you haven't marked done.", icon:AlertCircle },
+  { key:"update", label:"Updates", hint:"Real news about an application that needs nothing from you: shortlisted, viewed, rejected.", icon:Sparkles },
+  { key:"receipt", label:"Receipts", hint:"“Application received” confirmations. Nothing to do.", icon:CheckCircle2 },
+  { key:"done", label:"Done", hint:"Action emails you've marked done.", icon:MailOpen },
+  { key:"noise", label:"Not job-related", hint:"Platform nudges, job alerts and newsletters. Hidden everywhere else.", icon:Newspaper },
+  { key:"all", label:"All mail", hint:"Every job email, newest first.", icon:InboxIcon },
 ];
-const KIND: Record<string,string> = { applied_ack:"Application receipt", assessment:"Assessment", interview:"Interview", offer:"Offer", rejection:"Rejection", other:"Other" };
+const CAT: Record<Category,{ label:string; tone:string }> = {
+  action:{ label:"Needs action", tone:"bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300" },
+  update:{ label:"Update", tone:"bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300" },
+  receipt:{ label:"Receipt", tone:"bg-slate-100 text-slate-700 dark:bg-slate-500/15 dark:text-slate-300" },
+  noise:{ label:"Not job-related", tone:"bg-slate-100 text-slate-500 dark:bg-slate-500/15 dark:text-slate-400" },
+};
+const inTab = (m:Mail, t:InboxTab) => t === "all" ? m.category !== "noise" : t === "done" ? m.category === "action" && Boolean(m.done_at)
+  : t === "action" ? m.category === "action" && !m.done_at : m.category === t;
+
+const sender = (m:{from_name:string|null; from_addr:string|null}) => m.from_name?.trim() || m.from_addr?.split("@")[0] || "Unknown sender";
+function shortTime(d:string|null) {
+  if (!d) return "";
+  const t = new Date(d), now = new Date();
+  if (t.toDateString() === now.toDateString()) return t.toLocaleTimeString("en-IN", { hour:"2-digit", minute:"2-digit" });
+  return t.toLocaleDateString("en-IN", { day:"numeric", month:"short", ...(t.getFullYear() !== now.getFullYear() ? { year:"numeric" } : {}) });
+}
+function fullTime(d:string|null) {
+  if (!d) return "Date unknown";
+  const t = new Date(d), mins = Math.round((Date.now() - t.getTime()) / 60000);
+  const ago = mins < 60 ? `${Math.max(mins,1)} min ago` : mins < 1440 ? `${Math.round(mins/60)} h ago` : `${Math.round(mins/1440)} days ago`;
+  return `${t.toLocaleString("en-IN", { weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" })} (${ago})`;
+}
+function Avatar({ name }:{ name:string }) {
+  const hue = [...name].reduce((a,c)=>a+c.charCodeAt(0),0) % 360;
+  return <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold text-white" style={{ background:`hsl(${hue} 55% 45%)` }}>{name.slice(0,1).toUpperCase()}</span>;
+}
 
 export function InboxPage({ initial, slackThread, gmailAccount }: { initial: JobRow[]; slackThread?: string; gmailAccount?: string }) {
   const { jobs, reload, patchJob, patchReferral } = useJobs(initial);
   const params = useSearchParams(); const router = useRouter();
-  const urlTab = params.get("tab");
-  const [tab,setTab]=useState<InboxTab>(urlTab==="read"||urlTab==="unmatched" ? urlTab : "unread");
+  const urlTab = params.get("tab") as InboxTab | null;
+  const [tab,setTab]=useState<InboxTab>(urlTab && TABS.some((t)=>t.key===urlTab) ? urlTab : "action");
+  const [selected,setSelected]=useState<string|null>(params.get("id"));
   const [data,setData]=useState<InboxData|null>(null);
   const [busy,setBusy]=useState("");
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
-  const [openId,setOpenId]=useState<string|null>(null);
+  const [query,setQuery]=useState("");
+  const [unlinkedOnly,setUnlinkedOnly]=useState(false);
+  const [openJob,setOpenJob]=useState<string|null>(null);
   const [adding,setAdding]=useState(false);
   const refresh=useCallback(async () => {
     const r=await fetch("/api/emails",{cache:"no-store"});
@@ -37,79 +74,229 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
     const d:InboxData=await r.json(); setData(d); return d;
   },[]);
   useEffect(() => { refresh().catch(() => setError("Couldn’t load the inbox. Reload the page to try again.")); },[refresh]);
-  function choose(t:InboxTab) { setTab(t); router.replace(`/inbox?tab=${t}`, { scroll:false }); }
+  // While dot is still reading some emails, pick up its verdicts without a reload.
+  useEffect(() => { if (!data?.pending) return; const t=setTimeout(()=>{ refresh().catch(()=>{}); },8000); return ()=>clearTimeout(t); },[data,refresh]);
+  // Opening an email from a link (?id=) shows the section it lives in.
+  useEffect(() => {
+    if (!data || !selected) return;
+    const m=data.messages.find((x)=>x.id===selected);
+    if (m && !inTab(m,tab)) setTab(m.category==="noise" ? "noise" : m.category==="action" && m.done_at ? "done" : m.category as InboxTab);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[data]);
+  function go(t:InboxTab, id:string|null=null) { setTab(t); setSelected(id); router.replace(`/inbox?tab=${t}${id ? `&id=${id}` : ""}`, { scroll:false }); }
+  function pick(id:string|null) { setSelected(id); router.replace(`/inbox?tab=${tab}${id ? `&id=${id}` : ""}`, { scroll:false }); }
   async function perform(key:string, fn:()=>Promise<void>) {
     setBusy(key);setError("");setNotice("");
     try { await fn(); } catch (err) { setError(err instanceof Error ? err.message : "Something went wrong."); }
     finally { setBusy(""); }
   }
-  async function patch(id:string, changes:{job_id?:string;needs_review?:boolean}, done:string) {
-    await perform(id,async () => {
-      const r=await fetch(`/api/emails/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(changes)});
-      if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || "Couldn’t update this email.");
-      await refresh(); setNotice(done);
-    });
-  }
+  const patch = useCallback(async (id:string, changes:{job_id?:string;needs_review?:boolean;done?:boolean;category?:Category}, done?:string) => {
+    const r=await fetch(`/api/emails/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(changes)});
+    if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || "Couldn’t update this email.");
+    await refresh(); if (done) setNotice(done);
+  },[refresh]);
   const check=()=>perform("sync",async () => {
     const r=await fetch("/api/emails/sync",{method:"POST"});
     const result=await r.json().catch(()=>({}));
     await refresh(); await reload();
     if (!r.ok) throw new Error(result.error || "Gmail did not respond.");
-    setNotice(`Checked ${result.scanned} emails · ${result.inserted} new · ${result.matched} matched · ${result.changed} stage updates`);
+    setNotice(`Checked ${result.scanned} emails · ${result.inserted} new${result.filled ? ` · ${result.filled} full texts loaded` : ""}${result.pending ? ` · dot is reading ${result.pending}` : ""}`);
   });
-  const groups=useMemo(() => {
-    const m=data?.messages ?? [];
-    return { unread:m.filter((x)=>x.job_id && x.needs_review), read:m.filter((x)=>x.job_id && !x.needs_review), unmatched:m.filter((x)=>!x.job_id && x.needs_review) };
-  },[data]);
-  const shown=groups[tab];
+  const counts=useMemo(()=>Object.fromEntries(TABS.map((t)=>[t.key,(data?.messages ?? []).filter((m)=>inTab(m,t.key)).length])) as Record<InboxTab,number>,[data]);
+  const unread=useMemo(()=>Object.fromEntries(TABS.map((t)=>[t.key,(data?.messages ?? []).filter((m)=>inTab(m,t.key) && m.needs_review).length])) as Record<InboxTab,number>,[data]);
+  const shown=useMemo(()=>{
+    const q=query.trim().toLowerCase();
+    return (data?.messages ?? []).filter((m)=>inTab(m,tab) && (!unlinkedOnly || !m.job_id) &&
+      (!q || [m.subject,m.from_name,m.from_addr,m.snippet,m.summary,m.company].some((x)=>x?.toLowerCase().includes(q))));
+  },[data,tab,query,unlinkedOnly]);
   const active=jobs.filter((j)=>!j.archived);
-  const open=jobs.find((j)=>j.id===openId);
+  const job=jobs.find((j)=>j.id===openJob);
+  const current=data?.messages.find((m)=>m.id===selected) ?? null;
   return <Shell onAdd={()=>setAdding(true)} slackThread={slackThread}>
-    <main className="mx-auto max-w-[1100px] px-4 sm:px-6 py-6">
+    <main className="mx-auto max-w-[1440px] px-3 sm:px-6 py-4 sm:py-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Inbox</h1>
-          <p className="text-sm text-slate-500">Job emails from Gmail (read-only) · last check {data?.lastSync ? fmtDateTime(data.lastSync) : "not recorded"}</p>
+          <p className="text-sm text-slate-500">Job emails from Gmail (read-only) · last check {data?.lastSync ? shortTime(data.lastSync) : "not recorded"}
+            {data?.pending ? <span className="ml-2 inline-flex items-center gap-1 text-indigo-600" data-testid="inbox-pending"><Loader2 className="size-3 animate-spin" />dot is reading {data.pending}</span> : null}</p>
         </div>
-        <Button variant="primary" disabled={Boolean(busy)} onClick={check} data-testid="inbox-check"><RefreshCw className={cx("size-4",busy==="sync" && "animate-spin")} />{busy==="sync" ? "Checking Gmail…" : "Check Gmail"}</Button>
+        <div className="flex items-center gap-2">
+          <label className="relative hidden sm:block"><Search className="absolute left-2.5 top-2.5 size-4 text-slate-400" />
+            <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder="Search mail" data-testid="inbox-search"
+              className="w-64 rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-sm dark:bg-slate-900" /></label>
+          <Button variant="primary" disabled={Boolean(busy)} onClick={check} data-testid="inbox-check"><RefreshCw className={cx("size-4",busy==="sync" && "animate-spin")} />{busy==="sync" ? "Checking Gmail…" : "Check Gmail"}</Button>
+        </div>
       </div>
-      {notice && <p role="status" className="mt-3 text-sm text-emerald-700">{notice}</p>}
-      {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
-      <div className="mt-5 inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1" role="tablist" aria-label="Email sections">
-        {TABS.map((t)=><button key={t.key} role="tab" aria-selected={t.key===tab} data-testid={`inbox-tab-${t.key}`} onClick={()=>choose(t.key)}
-          className={cx("rounded-lg px-3 py-1.5 text-sm font-medium",tab===t.key?"bg-indigo-600 text-white":"text-slate-600 hover:bg-slate-50")}>
-          {t.label} <span className={cx("ml-1 text-xs",tab===t.key?"text-indigo-100":"text-slate-400")}>{data ? groups[t.key].length : "–"}</span>
-        </button>)}
+      {notice && <p role="status" className="mt-2 text-sm text-emerald-700">{notice}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p>}
+
+      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[13rem_minmax(18rem,24rem)_1fr]">
+        {/* Sections */}
+        <nav aria-label="Email sections" className={cx("min-w-0 flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible", selected && "hidden lg:flex")} role="tablist">
+          {TABS.map((t)=><button key={t.key} role="tab" aria-selected={t.key===tab} data-testid={`inbox-tab-${t.key}`} onClick={()=>go(t.key)} title={t.hint}
+            className={cx("flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-sm lg:rounded-r-full lg:rounded-l-none lg:py-2",
+              tab===t.key ? "bg-indigo-100 font-semibold text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-200" : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800")}>
+            <t.icon className={cx("size-4", t.key==="action" && counts.action ? "text-rose-600" : "")} />
+            <span className="flex-1 text-left">{t.label}</span>
+            <span className={cx("text-xs tabular-nums", t.key==="action" && counts.action ? "font-bold text-rose-600" : "text-slate-500")} data-testid={`inbox-count-${t.key}`}>
+              {data ? (t.key==="action" ? counts.action : unread[t.key] || counts[t.key]) : "–"}</span>
+          </button>)}
+          <label className="mt-2 hidden items-center gap-2 px-3 text-xs text-slate-600 lg:flex"><input type="checkbox" checked={unlinkedOnly} onChange={(e)=>setUnlinkedOnly(e.target.checked)} data-testid="inbox-unlinked" />Only emails not linked to a job</label>
+          <p className="mt-2 hidden px-3 text-xs text-slate-500 lg:block">{TABS.find((t)=>t.key===tab)?.hint}</p>
+        </nav>
+
+        {/* Message list */}
+        <section aria-label="Messages" className={cx("min-w-0 min-h-[60vh] overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900", selected && "hidden lg:block")}>
+          <label className="relative block border-b border-slate-100 p-2 sm:hidden dark:border-slate-800"><Search className="absolute left-4 top-4 size-4 text-slate-400" />
+            <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder="Search mail" className="w-full rounded-lg bg-slate-50 py-2 pl-8 pr-3 text-sm dark:bg-slate-800" /></label>
+          {!data && !error && <p className="p-6 text-sm text-slate-500">Loading emails…</p>}
+          {data && shown.length===0 && <p className="p-8 text-center text-sm text-slate-500" data-testid="inbox-empty">{tab==="action" ? "Nothing needs your action right now." : "Nothing here."}</p>}
+          <ul className="max-h-[75vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+            {shown.map((m)=><li key={m.id}>
+              <button data-testid="inbox-mail" data-mail-id={m.id} onClick={()=>pick(m.id)}
+                className={cx("flex w-full gap-3 px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60",
+                  selected===m.id && "bg-indigo-50 dark:bg-indigo-500/10", m.needs_review && "bg-white dark:bg-slate-900")}>
+                <Avatar name={sender(m)} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2">
+                    <span className={cx("min-w-0 flex-1 truncate text-sm", m.needs_review ? "font-bold text-slate-900 dark:text-white" : "text-slate-700 dark:text-slate-300")}>{sender(m)}</span>
+                    <span className={cx("shrink-0 text-xs", m.needs_review ? "font-bold text-slate-900 dark:text-white" : "text-slate-500")}>{shortTime(m.received_at)}</span>
+                  </span>
+                  <span className={cx("block truncate text-sm", m.needs_review ? "font-semibold text-slate-900 dark:text-white" : "text-slate-700 dark:text-slate-300")}>{m.subject || "(No subject)"}</span>
+                  <span className="block truncate text-xs text-slate-500">{m.summary || m.snippet}</span>
+                  <span className="mt-1 flex flex-wrap items-center gap-1">
+                    {tab==="all" && <span className={cx("rounded px-1.5 py-0.5 text-[10px] font-medium", CAT[m.category].tone)}>{CAT[m.category].label}</span>}
+                    {m.due_text && !m.done_at && <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"><Clock className="size-2.5" />{m.due_text}</span>}
+                    {m.company ? <span className="truncate rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-400">{m.company}</span>
+                      : m.category!=="noise" && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">Not linked</span>}
+                    {m.triage_state==="pending" && <span className="inline-flex items-center gap-0.5 text-[10px] text-indigo-600"><Loader2 className="size-2.5 animate-spin" />dot is reading</span>}
+                    {m.attachment_count>0 && <Paperclip className="size-3 text-slate-400" />}
+                  </span>
+                </span>
+              </button>
+            </li>)}
+          </ul>
+        </section>
+
+        {/* Reading pane */}
+        <section aria-label="Email" className={cx("min-w-0 min-h-[60vh] overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900", !selected && "hidden lg:block")}>
+          {current ? <Reader key={current.id} mail={current} gmailAccount={gmailAccount} jobs={active} busy={busy}
+            onBack={()=>pick(null)} onOpenJob={setOpenJob}
+            onPatch={(changes,msg)=>perform(current.id,()=>patch(current.id,changes,msg))} onAutoRead={()=>patch(current.id,{needs_review:false}).catch(()=>{})} />
+            : <div className="grid h-full min-h-[60vh] place-items-center p-8 text-center text-sm text-slate-500"><span><Mail className="mx-auto mb-2 size-8 text-slate-300" />Select an email to read it here.</span></div>}
+        </section>
       </div>
-      <p className="mt-2 text-xs text-slate-500">{TABS.find((t)=>t.key===tab)?.hint}</p>
-      {!data && !error && <p className="mt-4 text-sm text-slate-500">Loading emails…</p>}
-      {data && shown.length===0 && <p className="mt-4 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">Nothing here.</p>}
-      <div className="mt-4 space-y-3">
-        {shown.map((m)=>{ const link=gmailLink(m.gmail_msgid,gmailAccount); return <article key={m.id} data-testid="inbox-mail" className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{KIND[m.kind] ?? m.kind}{m.company ? ` · ${m.company}` : ""}</p>
-              <h3 className="break-words font-medium">{m.subject || "(No subject)"}</h3>
-              <p className="break-words text-xs text-slate-500">{m.from_addr} · {fmtDateTime(m.received_at)}</p>
-            </div>
-            {link && <a href={link} target="_blank" rel="noreferrer" data-testid="open-in-gmail" className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"><ExternalLink className="size-3.5" />Open in Gmail</a>}
-          </div>
-          <p className="my-2 break-words text-sm text-slate-700">{m.snippet}</p>
-          <div className="flex flex-wrap gap-2">
-            {m.job_id ? <Button size="sm" onClick={()=>setOpenId(m.job_id)}>{m.company || "Open job"}{m.job_title ? ` — ${m.job_title}` : ""}</Button> :
-              <select aria-label={`Link ${m.subject || "email"} to job`} value="" disabled={Boolean(busy)} onChange={(e)=>{if(e.target.value) patch(m.id,{job_id:e.target.value},"Email linked to the job. Its application stage was not changed.");}}
-                className="max-w-full rounded-lg border border-slate-200 px-2 text-xs">
-                <option value="">Link to a job…</option>{active.map((j)=><option key={j.id} value={j.id}>{j.company} — {j.title}</option>)}
-              </select>}
-            {m.job_id && m.needs_review && <Button size="sm" disabled={Boolean(busy)} onClick={()=>patch(m.id,{needs_review:false},"Marked read.")}><MailCheck className="size-3.5" />Mark read</Button>}
-            {m.job_id && !m.needs_review && <Button size="sm" variant="ghost" disabled={Boolean(busy)} onClick={()=>patch(m.id,{needs_review:true},"Marked not read.")}><MailOpen className="size-3.5" />Mark not read</Button>}
-            {!m.job_id && <Button size="sm" disabled={Boolean(busy)} onClick={()=>patch(m.id,{needs_review:false},"Dismissed.")}>Dismiss</Button>}
-          </div>
-        </article>; })}
-      </div>
-      {data && data.messages.length>=500 && <p className="mt-3 text-xs text-slate-500">Showing the newest 500 messages.</p>}
     </main>
-    {open && <Drawer job={open} onClose={()=>setOpenId(null)} onPatch={patchJob} onPatchReferral={patchReferral} reload={reload} />}
-    {adding && <AddJobModal onClose={()=>setAdding(false)} onAdded={async (id)=>{ setAdding(false); await reload(); setOpenId(id); }} />}
+    {job && <Drawer job={job} onClose={()=>setOpenJob(null)} onPatch={patchJob} onPatchReferral={patchReferral} reload={reload} />}
+    {adding && <AddJobModal onClose={()=>setAdding(false)} onAdded={async (id)=>{ setAdding(false); await reload(); setOpenJob(id); }} />}
   </Shell>;
+}
+
+function Reader({ mail, gmailAccount, jobs, busy, onBack, onOpenJob, onPatch, onAutoRead }: {
+  mail:Mail; gmailAccount?:string; jobs:JobRow[]; busy:string; onBack:()=>void; onOpenJob:(id:string)=>void;
+  onPatch:(c:{job_id?:string;needs_review?:boolean;done?:boolean;category?:Category}, msg:string)=>void; onAutoRead:()=>void }) {
+  const [full,setFull]=useState<Full|null>(null);
+  const [failed,setFailed]=useState(false);
+  const [details,setDetails]=useState(false);
+  useEffect(() => {
+    let live=true;
+    fetch(`/api/emails/${mail.id}`,{cache:"no-store"}).then((r)=>r.ok ? r.json() : Promise.reject()).then((d)=>{ if (live) setFull(d); }).catch(()=>{ if (live) setFailed(true); });
+    return ()=>{ live=false; };
+  },[mail.id]);
+  // Like Gmail: opening an email marks it read.
+  useEffect(() => { if (mail.needs_review) onAutoRead(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[mail.id]);
+  const link=gmailLink(mail.gmail_msgid,gmailAccount);
+  const isAction=mail.category==="action";
+  return <article data-testid="inbox-reader" className="flex h-full min-w-0 flex-col">
+    <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+      <button onClick={onBack} className="rounded-full p-1.5 hover:bg-slate-100 lg:hidden dark:hover:bg-slate-800" aria-label="Back to list"><ArrowLeft className="size-4" /></button>
+      <span className="flex-1" />
+      {isAction && (mail.done_at
+        ? <Button size="sm" variant="ghost" disabled={Boolean(busy)} data-testid="reader-undo" onClick={()=>onPatch({done:false},"Moved back to Needs action.")}><Undo2 className="size-3.5" />Not done</Button>
+        : <Button size="sm" variant="primary" disabled={Boolean(busy)} data-testid="reader-done" onClick={()=>onPatch({done:true},"Marked done.")}><CheckCircle2 className="size-3.5" />Mark done</Button>)}
+      <label className="text-xs text-slate-500">Move to
+        <select aria-label="Move to section" data-testid="reader-category" value={mail.category} disabled={Boolean(busy)}
+          onChange={(e)=>onPatch({category:e.target.value as Category},`Moved to ${CAT[e.target.value as Category].label}.`)}
+          className="ml-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs dark:bg-slate-900">
+          {(Object.keys(CAT) as Category[]).map((c)=><option key={c} value={c}>{CAT[c].label}</option>)}
+        </select></label>
+      {link && <a href={link} target="_blank" rel="noreferrer" data-testid="open-in-gmail" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"><ExternalLink className="size-3.5" />Open in Gmail</a>}
+    </div>
+    <div className="min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+      <div className="flex flex-wrap items-start gap-2">
+        <h2 className="min-w-0 flex-1 break-words text-xl font-normal text-slate-900 dark:text-white" data-testid="reader-subject">{mail.subject || "(No subject)"}</h2>
+        <span className={cx("rounded px-2 py-0.5 text-xs font-medium", CAT[mail.category].tone)}>{CAT[mail.category].label}{mail.done_at ? " · done" : ""}</span>
+      </div>
+
+      {(mail.summary || mail.due_text || mail.action_link) && mail.category!=="noise" && <div data-testid="reader-summary"
+        className={cx("mt-3 rounded-xl border p-3 text-sm", isAction && !mail.done_at ? "border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10" : "border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50")}>
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{isAction ? "What they want from you" : "In short"} · read by dot</p>
+        {mail.summary && <p className="mt-1 text-slate-800 dark:text-slate-200">{mail.summary}</p>}
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {mail.due_text && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"><Clock className="size-3" />Due: {mail.due_text}</span>}
+          {mail.action_link && <a href={mail.action_link} target="_blank" rel="noreferrer" data-testid="reader-action-link" className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700"><ExternalLink className="size-3" />Open link</a>}
+        </div>
+      </div>}
+      {mail.triage_state==="pending" && <p className="mt-3 inline-flex items-center gap-1 text-xs text-indigo-600"><Loader2 className="size-3 animate-spin" />dot is still reading this email. It stays in Needs action until then.</p>}
+
+      <div className="mt-4 flex items-start gap-3">
+        <Avatar name={sender(mail)} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="font-semibold text-slate-900 dark:text-white" data-testid="reader-from-name">{sender(mail)}</span>
+            <span className="break-all text-xs text-slate-500" data-testid="reader-from-addr">&lt;{mail.from_addr}&gt;</span>
+          </div>
+          <p className="text-xs text-slate-500 sm:hidden">{fullTime(mail.received_at)}</p>
+          <button onClick={()=>setDetails(!details)} className="inline-flex items-center gap-0.5 text-xs text-slate-500 hover:text-slate-700" data-testid="reader-details-toggle">
+            to {full?.to_addr ? (/vishal/i.test(full.to_addr) ? "me" : full.to_addr.split(",")[0]) : "me"}<ChevronDown className={cx("size-3 transition", details && "rotate-180")} /></button>
+          {details && <dl className="mt-1 grid grid-cols-[4rem_1fr] gap-x-2 gap-y-0.5 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700" data-testid="reader-details">
+            <dt className="text-slate-500">from:</dt><dd className="break-all">{mail.from_name ? `${mail.from_name} <${mail.from_addr}>` : mail.from_addr}</dd>
+            <dt className="text-slate-500">to:</dt><dd className="break-all">{full?.to_addr || "—"}</dd>
+            {full?.cc_addr && <><dt className="text-slate-500">cc:</dt><dd className="break-all">{full.cc_addr}</dd></>}
+            <dt className="text-slate-500">date:</dt><dd>{fullTime(mail.received_at)}</dd>
+            <dt className="text-slate-500">subject:</dt><dd className="break-words">{mail.subject}</dd>
+          </dl>}
+        </div>
+        <span className="hidden shrink-0 text-right text-xs text-slate-500 sm:block" data-testid="reader-date">{fullTime(mail.received_at)}</span>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        {mail.job_id ? <Button size="sm" onClick={()=>onOpenJob(mail.job_id!)}><Link2 className="size-3.5" />{mail.company}{mail.job_title ? ` — ${mail.job_title}` : ""}</Button>
+          : <select aria-label="Link this email to a job" value="" disabled={Boolean(busy)} data-testid="reader-link-job"
+              onChange={(e)=>{ if (e.target.value) onPatch({job_id:e.target.value},"Email linked to the job. Its stage was not changed."); }}
+              className="max-w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs dark:bg-slate-900">
+              <option value="">Link to a job…</option>{jobs.map((j)=><option key={j.id} value={j.id}>{j.company} — {j.title}</option>)}
+            </select>}
+      </div>
+
+      <div className="mt-4" data-testid="reader-body">
+        {!full && !failed && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="size-4 animate-spin" />Loading email…</p>}
+        {failed && <p className="text-sm text-rose-700">Couldn’t load this email. Try again, or open it in Gmail.</p>}
+        {full && (full.body_html ? <EmailFrame html={full.body_html} />
+          : full.body_text ? <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-slate-800 dark:text-slate-200">{full.body_text}</pre>
+          : <div className="text-sm text-slate-700 dark:text-slate-300"><p>{full.snippet}</p><p className="mt-2 text-xs text-slate-500">Only a preview was saved for this older email. Press <b>Check Gmail</b> to load the full text.</p></div>)}
+      </div>
+
+      {full && full.attachments?.length > 0 && <div className="mt-5 border-t border-slate-100 pt-3 dark:border-slate-800" data-testid="reader-attachments">
+        <p className="mb-2 text-xs font-medium text-slate-500">{full.attachments.length} attachment{full.attachments.length>1?"s":""} · download them from Gmail</p>
+        <div className="flex flex-wrap gap-2">{full.attachments.map((a,i)=><span key={i} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs dark:border-slate-700"><Paperclip className="size-3" />{a.name}{a.size ? ` · ${Math.max(1,Math.round(a.size/1024))} KB` : ""}</span>)}</div>
+      </div>}
+    </div>
+  </article>;
+}
+
+/** The email's own HTML, like Gmail shows it: no scripts, no forms, links open in a new tab, height follows the content. */
+function EmailFrame({ html }:{ html:string }) {
+  const ref=useRef<HTMLIFrameElement>(null);
+  const [height,setHeight]=useState(400);
+  const doc=`<!doctype html><html><head><meta charset="utf-8"><base target="_blank">
+<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'">
+<style>html,body{margin:0;padding:0;background:#fff}body{font:14px/1.5 Arial,Helvetica,sans-serif;color:#202124;padding:4px;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%!important}pre{white-space:pre-wrap}</style></head><body>${html}</body></html>`;
+  const measure=useCallback(()=>{ const b=ref.current?.contentDocument?.documentElement; if (b) setHeight(Math.min(Math.max(b.scrollHeight+8,120),20000)); },[]);
+  useEffect(()=>{ const ids=[300,1000,2500].map((ms)=>setTimeout(measure,ms)); return ()=>ids.forEach(clearTimeout); },[measure,html]);
+  return <div className="overflow-hidden rounded-lg bg-white ring-1 ring-slate-100 dark:ring-slate-700">
+    <iframe ref={ref} title="Email content" srcDoc={doc} onLoad={measure} data-testid="reader-frame"
+      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" className="block w-full border-0" style={{ height }} />
+  </div>;
 }

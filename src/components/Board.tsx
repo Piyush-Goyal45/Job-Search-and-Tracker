@@ -19,7 +19,7 @@ export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow
 
   return (
     <Shell onAdd={() => setAdding(true)} slackThread={slackThread}>
-      <StatStrip jobs={jobs} unmatched={unmatched} onSelect={(k) => { window.location.href = k === "mail" ? "/inbox" : `/?view=${k}`; }} />
+      <StatStrip jobs={jobs} unmatched={unmatched} onSelect={(k) => { window.location.href = k === "mail" ? "/inbox?tab=action" : `/?view=${k}`; }} />
       <h1 className="text-2xl font-semibold tracking-tight mb-1">Board</h1>
       <p className="text-sm text-slate-500 mb-5">Drag a card to another column to change its stage.</p>
       <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-thin" data-testid="board">

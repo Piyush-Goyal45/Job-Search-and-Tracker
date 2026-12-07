@@ -60,4 +60,8 @@ On dot, apply `db/migrations/005_dot_answer_queue.sql` to the dashboard schema. 
 
 There is no inbound endpoint on dot. The dashboard encrypts each batch in the database, and deletes it after reading it or falling back. Expired batches are not processed. The worker never receives application-page cookies or the extension token and does not pass database credentials to the CLI. The shortest explicit character limit wins, otherwise the default is 500. Answers outside the limit, unsupported claims and invalid dropdown choices are left for review.
 
+### Email triage (what needs attention)
+
+Apply `db/migrations/006_email_triage.sql`. **Check Gmail** saves each job email in full (sender, recipients, text, HTML, attachment names) and sorts it into *Needs action*, *Updates*, *Receipts* or *Not job-related*. Rules settle the clear cases (receipts, platform nudges); anything else stays in *Needs action* until dot's AI reads it. On dot, run `TRIAGE_SCHEMA=public DATABASE_URL=… GEMINI_API_KEY=… node worker/email_triage.mjs` as one background process: it reads pending emails with Antigravity (Gemini as backup), writes a one-line summary, deadline and link, and moves the job stage forward for interviews, assessments, offers and rejections. It never writes to Gmail. Emails moved by hand are never re-sorted. Tests: `node --test worker/tests/email_triage.test.mjs`.
+
 For a live integration test with fixture data, build the app, then run `DOT_LIVE_TEST=1 E2E_DB_SCHEMA=test_dot_answers npx playwright test e2e/dot-queue.spec.ts` with the test environment and Gemini key configured. This makes one Antigravity and one Gemini request.

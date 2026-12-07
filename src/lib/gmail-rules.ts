@@ -32,7 +32,10 @@ type Follow = { id: string; companyId: string; title: string; externalId?: strin
 type Company = { id: string; name: string };
 
 export function identify(sender: string, subject: string, body: string, companies: Company[], jobs: Follow[], html = "") {
-  if (ALERT_FROM.test(sender) || ALERT_SUBJECT.test(subject) || PROMO.test(subject)) return null;
+  // An automated sender or a neutral subject can still carry a real assessment or invitation.
+  const explicitAction = /\b(interview|assessment|coding (test|challenge)|take[- ]home|hackerrank|hackerearth|codility|codesignal|testgorilla)\b/i.test(subject) ||
+    /\b(complete|take|start) (your|the|this|an?) (online |coding )?(assessment|test|assignment|challenge)\b|\b(invited?|invitation) (you )?(to|for) (an? |the |your )?(\w+ )?interview\b/i.test(body.slice(0, 10000));
+  if (!explicitAction && (ALERT_FROM.test(sender) || ALERT_SUBJECT.test(subject) || PROMO.test(subject))) return null;
   const kind = classify(subject, body);
   const hay = " "+normCompany(subject+" "+body.slice(0,4000))+" ";
   const domain = sender.split("@").at(-1)?.toLowerCase().replace(/[-.]/g,"") ?? "";
@@ -41,7 +44,7 @@ export function identify(sender: string, subject: string, body: string, companie
     return { id:c.id, weight:n.length < 3 ? 0 : key.length >= 4 && domain.includes(key) ? 100+key.length : hay.includes(" "+n+" ") ? n.length : 0 };
   }).filter((x) => x.weight).sort((a,b) => b.weight-a.weight);
   const c = candidates[0] && candidates[0].weight !== candidates[1]?.weight ? candidates[0] : undefined;
-  if (!JOB_SUBJECT.test(subject) || (kind === "other" && (!c || !sender || AUTO.test(sender)))) return null;
+  if (!explicitAction && (!JOB_SUBJECT.test(subject) || (kind === "other" && (!c || !sender || AUTO.test(sender))))) return null;
   const possible = jobs.filter((j) => j.companyId === c?.id);
   const byId = jobs.filter((j) => j.externalId && /^\d{5,}$/.test(j.externalId) &&
     new RegExp(`(?:jobs/view/(?:[a-z0-9-]*-)?|[?&](?:jobId|currentJobId)=)${j.externalId}(?!\\d)`,"i").test(subject+" "+body+" "+html));
@@ -56,4 +59,24 @@ export function mailStage(current: string, kind: string) {
   if (next === "rejected" || next === "offer") return next === current ? undefined : next;
   if (current === "rejected") return;
   if (ORDER.indexOf(next) > ORDER.indexOf(current === "ghosted" ? "applied" : current)) return next;
+}
+
+// ---- Triage: what needs Vishal's attention (7 Dec). Rules decide only the clear-cut cases; the rest go to dot's AI worker. ----
+export type Category = "action" | "update" | "receipt" | "noise";
+// Platform nudges and marketing that look job-related but never need him (6–7 Dec: Naukri "recruiters can't see you" was read as an interview).
+const NOISE_SUBJECT = /recruiters? can['’]?t see you|profile is (now )?live|complete your profile|update your (profile|resume)|profile (views?|strength|score)|who viewed your profile|reviews? (&|and) salar|salar(y|ies) (insights|of)|companies you applied to|jobs? (for|matching) you|job alert|recommended (jobs|for you)|top job picks|is hiring|are hiring|new jobs|webinar|newsletter|weekly digest|% off|discount|premium|upgrade/i;
+const NOISE_FROM = /resumenc@naukri|naukri.*(alert|info|mailer)|ambitionbox|glassdoor\.com|jobalerts-noreply@linkedin|jobs-listings@linkedin|messages-noreply@linkedin|news@|newsletter|digest|marketing|promo/i;
+const ATTENTION_SUBJECT = /interview|assessment|\btest\b|assignment|take[- ]home|shortlist|next (step|round)|offer|schedul|availability|invit/i;
+// Anything in a receipt's body that asks him to do something sends it to the AI instead of hiding it.
+const ACTION_BODY = /(complete|take|attempt|start) (the|your|this|an?) (online )?(assessment|test|assignment|challenge|quiz)|hackerrank|hackerearth|codility|codesignal|mettl|testgorilla|imocha|(schedule|book) (a|your|an) (call|slot|interview|meeting)|share your availability|calendly\.com|interview (is )?(scheduled|invitation)|invite(d)? you (to|for)|take[- ]home|deadline|due (by|on|before)|within \d+ (hours|days)|please (send|share|submit|reply|provide|fill)|questionnaire|fill (out|in) (the|this) form|google form|forms\.gle/i;
+const RECEIPT_SUBJECT = /^indeed application:|your application was sent to|application (was |has been )?(sent|received|submitted)|successfully (submitted|applied)|thank(s| you) for (applying|your application|your interest)|we (have )?received your application|application (to .{1,80}? )?(successfully )?submitted|application successful/i;
+
+export function triage(sender: string, subject: string, body: string): { category: Category; certain: boolean } {
+  const s = subject ?? "", b = (body ?? "").slice(0, 20000);
+  if ((NOISE_SUBJECT.test(s) || NOISE_FROM.test(sender ?? "")) && !ATTENTION_SUBJECT.test(s) && !ACTION_BODY.test(b)) return { category: "noise", certain: true };
+  if (RECEIPT_SUBJECT.test(s) && !ACTION_BODY.test(b) && !/rejected|unfortunately|regret|not (be )?moving forward/i.test(b.slice(0, 4000)))
+    return { category: "receipt", certain: true };
+  // Not clear-cut: a provisional guess that never hides anything (unknown => Needs action) until the AI has read it.
+  const kind = classify(s, b);
+  return { category: kind === "rejection" ? "update" : "action", certain: false };
 }

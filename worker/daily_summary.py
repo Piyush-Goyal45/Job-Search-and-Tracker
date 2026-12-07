@@ -9,8 +9,8 @@ c = connect(schema)
 today = "(now() at time zone 'Asia/Kolkata')::date"
 due = c.execute(f"""select c.name, j.title, j.follow_up_at, j.stage from jobs j join companies c on c.id=j.company_id
   where not archived and follow_up_at <= {today} and stage not in ('offer','rejected','ghosted') order by follow_up_at""").fetchall()
-mail = c.execute("""select coalesce(c.name,'(not matched)'), e.subject, e.kind from emails e left join jobs j on j.id=e.job_id
-  left join companies c on c.id=j.company_id where e.needs_review and e.created_at > now() - interval '2 days' order by e.received_at desc limit 10""").fetchall()
+mail = c.execute("""select coalesce(c.name,'(not linked)'), e.subject, coalesce(e.summary,''), coalesce(e.due_text,'') from emails e left join jobs j on j.id=e.job_id
+  left join companies c on c.id=j.company_id where e.category='action' and e.done_at is null order by e.received_at desc limit 10""").fetchall()
 stale = c.execute(f"""select c.name, j.title, j.applied_at::date from jobs j join companies c on c.id=j.company_id
   where not archived and stage='applied' and applied_at < now() - interval '10 days'
   and not exists (select 1 from emails e where e.job_id=j.id and e.received_at > j.applied_at + interval '1 day') order by applied_at limit 10""").fetchall()
@@ -22,8 +22,8 @@ if due:
     lines.append(f"*⏰ Follow-ups due ({len(due)})*")
     lines += [f"• {n}: {t} (due {d:%d %b}, {s})" for n, t, d, s in due[:10]]
 if mail:
-    lines.append(f"*📬 New job emails ({len(mail)})*")
-    lines += [f"• {n}: {s} _({k.replace('_', ' ')})_" for n, s, k in mail]
+    lines.append(f"*📬 Emails that need your action ({len(mail)})*")
+    lines += [f"• {n}: {summ or s}" + (f" _(due {due})_" if due else "") for n, s, summ, due in mail]
 if stale:
     lines.append(f"*👻 No reply for 10+ days ({len(stale)})*: consider following up or marking Ghosted")
     lines += [f"• {n}: {t} (applied {d:%d %b})" for n, t, d in stale]

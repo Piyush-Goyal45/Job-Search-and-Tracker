@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Apply - Workday</title></head><body>
+<!-- Replica of Workday "My Information" + "Application Questions" + "Voluntary Disclosures" (data-automation-id markup, button listboxes). -->
+<div data-automation-id="applyFlowPage">
+ <h2>My Information</h2>
+ <div data-automation-id="formField-sourceDropdown"><label id="src-l">How Did You Hear About Us?<abbr>*</abbr></label><button id="source" data-name="source" aria-labelledby="src-l" data-listbox='["Job Board","LinkedIn","Company Website","Employee Referral","Other"]'>Select One</button></div>
+ <div data-automation-id="formField-country"><label id="cty-l">Country<abbr>*</abbr></label><button id="country" data-name="country" aria-labelledby="cty-l" data-listbox='["Germany","India","United States of America"]'>India</button></div>
+ <div data-automation-id="formField-legalNameSection_firstName"><label for="fnm">Given Name(s)<abbr>*</abbr></label><input id="fnm" data-automation-id="legalNameSection_firstName" data-react></div>
+ <div data-automation-id="formField-legalNameSection_lastName"><label for="lnm">Family Name<abbr>*</abbr></label><input id="lnm" data-automation-id="legalNameSection_lastName" data-react></div>
+ <div data-automation-id="formField-addressSection_city"><label for="city">City<abbr>*</abbr></label><input id="city" data-automation-id="addressSection_city" data-react></div>
+ <div data-automation-id="formField-addressSection_postalCode"><label for="pc">Postal Code</label><input id="pc" data-automation-id="addressSection_postalCode" data-react></div>
+ <div data-automation-id="formField-email"><label for="eml">Email Address<abbr>*</abbr></label><input id="eml" data-automation-id="email" data-react></div>
+ <div data-automation-id="formField-phoneType"><label id="pdt-l">Phone Device Type<abbr>*</abbr></label><button id="phonetype" data-name="phonetype" aria-labelledby="pdt-l" data-listbox='["Landline","Mobile"]'>Select One</button></div>
+ <div data-automation-id="formField-countryPhoneCode"><label id="cpc-l">Country Phone Code<abbr>*</abbr></label><button id="cpc" data-name="cpc" aria-labelledby="cpc-l" data-listbox='["Germany (+49)","India (+91)","United States of America (+1)"]'>Select One</button></div>
+ <div data-automation-id="formField-phoneNumber"><label for="phn">Phone Number<abbr>*</abbr></label><input id="phn" data-automation-id="phone-number" data-react></div>
+ <h2>My Experience</h2>
+ <div data-automation-id="workExperienceSection"><div><label for="jt">Job Title<abbr>*</abbr></label><input id="jt" data-automation-id="jobTitle" data-react></div>
+  <div><label for="co">Company<abbr>*</abbr></label><input id="co" data-automation-id="company" data-react></div>
+  <div><label for="fm">From Month</label><input id="fm" data-automation-id="dateSectionMonth-input" aria-label="From Month" data-react></div>
+  <div><label for="fy">From Year</label><input id="fy" data-automation-id="dateSectionYear-input" aria-label="From Year" data-react></div></div>
+ <div data-automation-id="file-upload-drop-zone"><label for="res">Resume/CV</label><input type="file" id="res" data-automation-id="file-upload-input-ref"></div>
+ <h2>Application Questions</h2>
+ <div><label id="aq1">Are you legally authorized to work in India?<abbr>*</abbr></label><button id="aq1b" data-name="aq1" aria-labelledby="aq1" data-listbox='["Yes","No"]'>Select One</button></div>
+ <div><label id="aq2">Will you now or in the future require visa sponsorship?<abbr>*</abbr></label><button id="aq2b" data-name="aq2" aria-labelledby="aq2" data-listbox='["Yes","No"]'>Select One</button></div>
+ <div><label id="aq3">Have you previously worked for this company?<abbr>*</abbr></label><button id="aq3b" data-name="aq3" aria-labelledby="aq3" data-listbox='["Yes","No"]'>Select One</button></div>
+ <h2>Voluntary Disclosures</h2>
+ <div><label id="g-l">Gender</label><button id="gender" data-name="gender" aria-labelledby="g-l" data-listbox='["Female","Male","Not Declared"]'>Select One</button></div>
+ <div><input type="checkbox" id="agree" data-automation-id="agreementCheckbox"><label for="agree">I have read and consent to the terms and conditions</label></div>
+ <button data-nav="saveContinue" data-automation-id="bottom-navigation-next-button">Save and Continue</button>
+</div>
+<script src="widgets.js"></script></body></html>

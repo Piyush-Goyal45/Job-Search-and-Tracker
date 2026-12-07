@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Indeed Apply</title></head><body>
+<!-- Replica of Indeed Smart Apply (contact page + employer questions on one page for the test). -->
+<div id="ia-container"><div class="ia-BasePage">
+ <h1>Add your contact information</h1>
+ <div><label for="input-firstName">First name</label><input id="input-firstName" name="firstName" data-react value="Vishal"></div>
+ <div><label for="input-lastName">Last name</label><input id="input-lastName" name="lastName" data-react value=""></div>
+ <div><label for="input-phoneNumber">Phone number <span>(optional)</span></label><input id="input-phoneNumber" name="phoneNumber" type="tel" data-react></div>
+ <div><label for="input-location.city">City, State</label><input id="input-location.city" name="location.city" data-react></div>
+ <h1>Answer these questions from the employer</h1>
+ <div class="ia-Questions-item"><label for="q_exp">How many years of total work experience do you have?</label><input id="q_exp" name="q_0" type="number" data-react></div>
+ <fieldset class="ia-Questions-item"><legend>Will you be able to reliably commute or relocate to Gurugram, Haryana for this job?</legend>
+  <label><input type="radio" name="q_1" value="0">Yes, I can make the commute</label><label><input type="radio" name="q_1" value="1">Yes, I am planning to relocate</label><label><input type="radio" name="q_1" value="2">Yes, but I need relocation assistance</label><label><input type="radio" name="q_1" value="3">No</label></fieldset>
+ <div class="ia-Questions-item"><label for="q_edu">What is the highest level of education you have completed?</label><select id="q_edu" name="q_2" data-react><option value="">Select an option</option><option>Secondary(10th Pass)</option><option>Higher Secondary(12th Pass)</option><option>Diploma</option><option>Bachelor's</option><option>Master's</option></select></div>
+ <div class="ia-Questions-item"><label for="q_sal">What is your expected salary per annum (INR)?</label><input id="q_sal" name="q_3" data-react></div>
+ <div class="ia-Questions-item"><label for="q_why">Why are you interested in this role?</label><textarea id="q_why" name="q_4" data-react></textarea></div>
+ <button data-nav="continue" class="ia-continueButton">Continue</button>
+</div></div>
+<script src="widgets.js"></script></body></html>

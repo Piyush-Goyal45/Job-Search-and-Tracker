@@ -6,6 +6,14 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const denied = await autofillAuth(req); if (denied) return denied;
   const q = new URL(req.url).searchParams;
+  const search = (q.get("q") ?? "").trim().toLowerCase();
+  if (search) {   // manual pick from the extension: search company/title among jobs still in play
+    const like = `%${search.replace(/[%_]/g, "")}%`;
+    const rows = await sql`select j.id, j.title, c.name as company, j.stage, j.platform from jobs j join companies c on c.id=j.company_id
+      where not j.archived and j.stage in ('saved','tailoring','ready','blocked','applied') and (c.name ilike ${like} or j.title ilike ${like})
+      order by (j.stage='ready') desc, j.priority nulls last limit 15`;
+    return NextResponse.json({ matches: rows.map((r) => ({ ...r, score: 0 })), confident: false });
+  }
   let u: URL; try { u = new URL(q.get("url") ?? ""); } catch { return NextResponse.json({ error: "Invalid url" }, { status: 400 }); }
   const bare = (s: string) => s.replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
   const text = `${q.get("title") ?? ""} ${q.get("company") ?? ""} ${u.pathname.replace(/[-_/]+/g, " ")}`.toLowerCase();

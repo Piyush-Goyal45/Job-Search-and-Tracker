@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Internshala - Application</title></head><body>
+<!-- Replica of Internshala's application form: cover letter question, availability radios, assessment questions, optional portfolio. -->
+<form id="application-form">
+ <div class="form-group"><label for="cover_letter">Why should you be hired for this role?</label><textarea id="cover_letter" name="cover_letter" required data-react></textarea></div>
+ <div class="form-group" id="availability"><div class="assessment_question">Confirm your availability</div>
+  <div class="radio"><input type="radio" id="radio1" name="confirm_availability" value="yes"><label for="radio1">Yes, I am available to join immediately</label></div>
+  <div class="radio"><input type="radio" id="radio2" name="confirm_availability" value="no"><label for="radio2">No (Please specify your availability)</label></div></div>
+ <div class="form-group"><label for="q_1">Do you have a laptop with a working internet connection?</label><textarea id="q_1" name="custom_question_1" data-react></textarea></div>
+ <div class="form-group"><label for="q_2">Share the GitHub link of a project you are proud of.</label><input id="q_2" name="custom_question_2" data-react></div>
+ <div class="form-group"><label for="loc">Current city</label><input id="loc" name="current_city" data-react></div>
+ <div class="form-group"><label for="pf">Portfolio/ work samples link (optional)</label><input id="pf" name="portfolio" data-react></div>
+ <input type="submit" value="Submit" data-nav="submit">
+</form><script src="widgets.js"></script></body></html>

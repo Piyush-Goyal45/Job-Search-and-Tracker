@@ -12,3 +12,114 @@ body { background: #f6f7fb; color: #0f172a; }
 @keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .animate-slide-in { animation: slide-in 180ms ease-out; }
 .animate-fade-in { animation: fade-in 150ms ease-out; }
+
+/* ---------- dark mode (html.dark). Tailwind v4 colours are CSS variables, so light tints and borders are remapped here;
+   dark text shades and white surfaces are overridden per class so buttons (indigo-600 + white text) stay as they are. ---------- */
+@custom-variant dark (&:where(.dark, .dark *));
+html.dark {
+  color-scheme: dark;
+  --color-slate-50: #141c2e; --color-slate-100: #1b2438; --color-slate-200: #2a3449; --color-slate-300: #3a465e; --color-slate-400: #7d889d;
+  --color-zinc-50: #151a24; --color-zinc-100: #1d2330; --color-zinc-200: #2c3341; --color-zinc-300: #3d4554; --color-zinc-400: #808898;
+  --color-red-50: color-mix(in oklab, oklch(63.7% 0.237 25.331) 14%, #0d1526);
+  --color-red-100: color-mix(in oklab, oklch(63.7% 0.237 25.331) 20%, #0d1526);
+  --color-red-200: color-mix(in oklab, oklch(63.7% 0.237 25.331) 30%, #0d1526);
+  --color-red-300: color-mix(in oklab, oklch(63.7% 0.237 25.331) 42%, #0d1526);
+  --color-orange-50: color-mix(in oklab, oklch(70.5% 0.213 47.604) 14%, #0d1526);
+  --color-orange-100: color-mix(in oklab, oklch(70.5% 0.213 47.604) 20%, #0d1526);
+  --color-orange-200: color-mix(in oklab, oklch(70.5% 0.213 47.604) 30%, #0d1526);
+  --color-orange-300: color-mix(in oklab, oklch(70.5% 0.213 47.604) 42%, #0d1526);
+  --color-amber-50: color-mix(in oklab, oklch(76.9% 0.188 70.08) 14%, #0d1526);
+  --color-amber-100: color-mix(in oklab, oklch(76.9% 0.188 70.08) 20%, #0d1526);
+  --color-amber-200: color-mix(in oklab, oklch(76.9% 0.188 70.08) 30%, #0d1526);
+  --color-amber-300: color-mix(in oklab, oklch(76.9% 0.188 70.08) 42%, #0d1526);
+  --color-green-50: color-mix(in oklab, oklch(72.3% 0.219 149.579) 14%, #0d1526);
+  --color-green-100: color-mix(in oklab, oklch(72.3% 0.219 149.579) 20%, #0d1526);
+  --color-green-200: color-mix(in oklab, oklch(72.3% 0.219 149.579) 30%, #0d1526);
+  --color-green-300: color-mix(in oklab, oklch(72.3% 0.219 149.579) 42%, #0d1526);
+  --color-emerald-50: color-mix(in oklab, oklch(69.6% 0.17 162.48) 14%, #0d1526);
+  --color-emerald-100: color-mix(in oklab, oklch(69.6% 0.17 162.48) 20%, #0d1526);
+  --color-emerald-200: color-mix(in oklab, oklch(69.6% 0.17 162.48) 30%, #0d1526);
+  --color-emerald-300: color-mix(in oklab, oklch(69.6% 0.17 162.48) 42%, #0d1526);
+  --color-sky-50: color-mix(in oklab, oklch(68.5% 0.169 237.323) 14%, #0d1526);
+  --color-sky-100: color-mix(in oklab, oklch(68.5% 0.169 237.323) 20%, #0d1526);
+  --color-sky-200: color-mix(in oklab, oklch(68.5% 0.169 237.323) 30%, #0d1526);
+  --color-sky-300: color-mix(in oklab, oklch(68.5% 0.169 237.323) 42%, #0d1526);
+  --color-blue-50: color-mix(in oklab, oklch(62.3% 0.214 259.815) 14%, #0d1526);
+  --color-blue-100: color-mix(in oklab, oklch(62.3% 0.214 259.815) 20%, #0d1526);
+  --color-blue-200: color-mix(in oklab, oklch(62.3% 0.214 259.815) 30%, #0d1526);
+  --color-blue-300: color-mix(in oklab, oklch(62.3% 0.214 259.815) 42%, #0d1526);
+  --color-indigo-50: color-mix(in oklab, oklch(58.5% 0.233 277.117) 14%, #0d1526);
+  --color-indigo-100: color-mix(in oklab, oklch(58.5% 0.233 277.117) 20%, #0d1526);
+  --color-indigo-200: color-mix(in oklab, oklch(58.5% 0.233 277.117) 30%, #0d1526);
+  --color-indigo-300: color-mix(in oklab, oklch(58.5% 0.233 277.117) 42%, #0d1526);
+  --color-violet-50: color-mix(in oklab, oklch(60.6% 0.25 292.717) 14%, #0d1526);
+  --color-violet-100: color-mix(in oklab, oklch(60.6% 0.25 292.717) 20%, #0d1526);
+  --color-violet-200: color-mix(in oklab, oklch(60.6% 0.25 292.717) 30%, #0d1526);
+  --color-violet-300: color-mix(in oklab, oklch(60.6% 0.25 292.717) 42%, #0d1526);
+  --color-fuchsia-50: color-mix(in oklab, oklch(66.7% 0.295 322.15) 14%, #0d1526);
+  --color-fuchsia-100: color-mix(in oklab, oklch(66.7% 0.295 322.15) 20%, #0d1526);
+  --color-fuchsia-200: color-mix(in oklab, oklch(66.7% 0.295 322.15) 30%, #0d1526);
+  --color-fuchsia-300: color-mix(in oklab, oklch(66.7% 0.295 322.15) 42%, #0d1526);
+  --color-rose-50: color-mix(in oklab, oklch(64.5% 0.246 16.439) 14%, #0d1526);
+  --color-rose-100: color-mix(in oklab, oklch(64.5% 0.246 16.439) 20%, #0d1526);
+  --color-rose-200: color-mix(in oklab, oklch(64.5% 0.246 16.439) 30%, #0d1526);
+  --color-rose-300: color-mix(in oklab, oklch(64.5% 0.246 16.439) 42%, #0d1526);
+}
+html.dark body { background: #0b1120; color: #e2e8f0; }
+html.dark ::selection { background: #3730a3; }
+.dark .bg-white { background-color: #111a2b; }
+.dark .bg-white\/85 { background-color: rgb(17 26 43 / .85); }
+.dark .bg-white\/95 { background-color: rgb(17 26 43 / .95); }
+.dark .text-slate-500, .dark .text-zinc-500 { color: #94a3b8; }
+.dark .text-slate-600, .dark .text-zinc-600 { color: #a9b4c6; }
+.dark .text-slate-700, .dark .text-zinc-700 { color: #cbd5e1; }
+.dark .text-slate-800, .dark .text-zinc-800 { color: #e2e8f0; }
+.dark .text-slate-900, .dark .text-slate-950 { color: #f1f5f9; }
+.dark input, .dark select, .dark textarea { color: #e2e8f0; }
+.dark input::placeholder, .dark textarea::placeholder { color: #64748b; }
+.dark .hover\:bg-slate-100:hover, .dark .hover\:bg-slate-50:hover { background-color: #1f2a40; }
+.dark .shadow-2xl, .dark .shadow-lg, .dark .shadow-sm { --tw-shadow-color: rgb(0 0 0 / .5); }
+.dark .text-red-600{color:color-mix(in oklab, oklch(63.7% 0.237 25.331) 80%, white)}
+.dark .text-red-700{color:color-mix(in oklab, oklch(63.7% 0.237 25.331) 62%, white)}
+.dark .text-red-800{color:color-mix(in oklab, oklch(63.7% 0.237 25.331) 52%, white)}
+.dark .text-red-900{color:color-mix(in oklab, oklch(63.7% 0.237 25.331) 44%, white)}
+.dark .text-orange-600{color:color-mix(in oklab, oklch(70.5% 0.213 47.604) 80%, white)}
+.dark .text-orange-700{color:color-mix(in oklab, oklch(70.5% 0.213 47.604) 62%, white)}
+.dark .text-orange-800{color:color-mix(in oklab, oklch(70.5% 0.213 47.604) 52%, white)}
+.dark .text-orange-900{color:color-mix(in oklab, oklch(70.5% 0.213 47.604) 44%, white)}
+.dark .text-amber-600{color:color-mix(in oklab, oklch(76.9% 0.188 70.08) 80%, white)}
+.dark .text-amber-700{color:color-mix(in oklab, oklch(76.9% 0.188 70.08) 62%, white)}
+.dark .text-amber-800{color:color-mix(in oklab, oklch(76.9% 0.188 70.08) 52%, white)}
+.dark .text-amber-900{color:color-mix(in oklab, oklch(76.9% 0.188 70.08) 44%, white)}
+.dark .text-green-600{color:color-mix(in oklab, oklch(72.3% 0.219 149.579) 80%, white)}
+.dark .text-green-700{color:color-mix(in oklab, oklch(72.3% 0.219 149.579) 62%, white)}
+.dark .text-green-800{color:color-mix(in oklab, oklch(72.3% 0.219 149.579) 52%, white)}
+.dark .text-green-900{color:color-mix(in oklab, oklch(72.3% 0.219 149.579) 44%, white)}
+.dark .text-emerald-600{color:color-mix(in oklab, oklch(69.6% 0.17 162.48) 80%, white)}
+.dark .text-emerald-700{color:color-mix(in oklab, oklch(69.6% 0.17 162.48) 62%, white)}
+.dark .text-emerald-800{color:color-mix(in oklab, oklch(69.6% 0.17 162.48) 52%, white)}
+.dark .text-emerald-900{color:color-mix(in oklab, oklch(69.6% 0.17 162.48) 44%, white)}
+.dark .text-sky-600{color:color-mix(in oklab, oklch(68.5% 0.169 237.323) 80%, white)}
+.dark .text-sky-700{color:color-mix(in oklab, oklch(68.5% 0.169 237.323) 62%, white)}
+.dark .text-sky-800{color:color-mix(in oklab, oklch(68.5% 0.169 237.323) 52%, white)}
+.dark .text-sky-900{color:color-mix(in oklab, oklch(68.5% 0.169 237.323) 44%, white)}
+.dark .text-blue-600{color:color-mix(in oklab, oklch(62.3% 0.214 259.815) 80%, white)}
+.dark .text-blue-700{color:color-mix(in oklab, oklch(62.3% 0.214 259.815) 62%, white)}
+.dark .text-blue-800{color:color-mix(in oklab, oklch(62.3% 0.214 259.815) 52%, white)}
+.dark .text-blue-900{color:color-mix(in oklab, oklch(62.3% 0.214 259.815) 44%, white)}
+.dark .text-indigo-600{color:color-mix(in oklab, oklch(58.5% 0.233 277.117) 80%, white)}
+.dark .text-indigo-700{color:color-mix(in oklab, oklch(58.5% 0.233 277.117) 62%, white)}
+.dark .text-indigo-800{color:color-mix(in oklab, oklch(58.5% 0.233 277.117) 52%, white)}
+.dark .text-indigo-900{color:color-mix(in oklab, oklch(58.5% 0.233 277.117) 44%, white)}
+.dark .text-violet-600{color:color-mix(in oklab, oklch(60.6% 0.25 292.717) 80%, white)}
+.dark .text-violet-700{color:color-mix(in oklab, oklch(60.6% 0.25 292.717) 62%, white)}
+.dark .text-violet-800{color:color-mix(in oklab, oklch(60.6% 0.25 292.717) 52%, white)}
+.dark .text-violet-900{color:color-mix(in oklab, oklch(60.6% 0.25 292.717) 44%, white)}
+.dark .text-fuchsia-600{color:color-mix(in oklab, oklch(66.7% 0.295 322.15) 80%, white)}
+.dark .text-fuchsia-700{color:color-mix(in oklab, oklch(66.7% 0.295 322.15) 62%, white)}
+.dark .text-fuchsia-800{color:color-mix(in oklab, oklch(66.7% 0.295 322.15) 52%, white)}
+.dark .text-fuchsia-900{color:color-mix(in oklab, oklch(66.7% 0.295 322.15) 44%, white)}
+.dark .text-rose-600{color:color-mix(in oklab, oklch(64.5% 0.246 16.439) 80%, white)}
+.dark .text-rose-700{color:color-mix(in oklab, oklch(64.5% 0.246 16.439) 62%, white)}
+.dark .text-rose-800{color:color-mix(in oklab, oklch(64.5% 0.246 16.439) 52%, white)}
+.dark .text-rose-900{color:color-mix(in oklab, oklch(64.5% 0.246 16.439) 44%, white)}

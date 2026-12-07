@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlarmClock, Archive, CheckCircle2, Inbox, Search, UserRound } from "lucide-react";
 import { STAGES, TERMINAL_STAGES } from "@/lib/stages";
-import { byFit } from "@/lib/fit";
+import { byFit, byReadyFit } from "@/lib/fit";
 import { AddJobModal } from "./AddJobModal";
 import { ApplyStats } from "./ApplyStats";
 import { StatStrip } from "./StatStrip";
@@ -67,7 +67,7 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
     if (s) r = r.filter((j) => `${j.company} ${j.title} ${j.location ?? ""} ${j.notes ?? ""}`.toLowerCase().includes(s));
     const order = STAGES.map((x) => x.key) as string[];
     const by: Record<string, (a: JobRow, b: JobRow) => number> = {
-      best: (a, b) => byFit(a, b) || b.updated_at.localeCompare(a.updated_at),
+      best: view === "ready" && !showArchived ? byReadyFit : (a, b) => byFit(a, b) || b.updated_at.localeCompare(a.updated_at),
       priority: (a, b) => (a.priority ?? 9) - (b.priority ?? 9) || order.indexOf(b.stage) - order.indexOf(a.stage) || (b.match_pct ?? 0) - (a.match_pct ?? 0),
       match: (a, b) => (b.match_pct ?? -1) - (a.match_pct ?? -1),
       posted: (a, b) => (b.posted_at ?? "").localeCompare(a.posted_at ?? ""),

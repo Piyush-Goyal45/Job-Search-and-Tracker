@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { sql } from "@/lib/db";
 import { getJobDetail, logEvent } from "@/lib/queries";
+import { candidateYears, readyFitTier } from "@/lib/ready-fit";
 import { STAGE_KEYS, ACTIVE_STAGES } from "@/lib/stages";
 
 export const dynamic = "force-dynamic";
@@ -46,9 +47,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
   const keys = Object.keys(d);
   if (!keys.length) return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
-  await sql`update jobs set ${sql(d as Record<string, never>, keys as never)}, updated_at = now() where id = ${id}`;
+  const fitChanged = keys.some((key) => ["title", "experience", "jd_text"].includes(key));
+  const [fit] = await sql`update jobs set ${sql(d as Record<string, never>, keys as never)}, updated_at = now() where id = ${id}
+    ${fitChanged ? sql`returning title, experience, match_pct, why_fit, gaps, jd_text,
+      (select value->>'total_experience' from app_settings where key = 'profile') as candidate_experience` : sql``}`;
   if (d.stage && d.stage !== cur.stage) await logEvent(id, "stage", { from: cur.stage, to: d.stage });
   const other = keys.filter((k) => k !== "stage" && k !== "applied_at");
   if (other.length) await logEvent(id, "edit", { fields: other, ...(d.archived !== undefined ? { archived: d.archived } : {}) });
-  return NextResponse.json({ ok: true, ...d });
+  const ready_fit_tier = fit ? readyFitTier({
+    title: fit.title, experience: fit.experience, match_pct: fit.match_pct,
+    why_fit: fit.why_fit, gaps: fit.gaps, jd_text: fit.jd_text,
+  }, candidateYears(fit.candidate_experience ?? "")) : undefined;
+  return NextResponse.json({ ok: true, ...d, ready_fit_tier });
 }

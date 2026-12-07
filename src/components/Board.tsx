@@ -5,7 +5,7 @@ import { AddJobModal } from "./AddJobModal";
 import { Drawer } from "./Drawer";
 import { Shell } from "./Shell";
 import { StatStrip } from "./StatStrip";
-import { byFit } from "@/lib/fit";
+import { byFit, byReadyFit } from "@/lib/fit";
 import { cx, MatchPill, PlatformBadge, relDay } from "./ui";
 import { useJobs, type JobRow } from "./useJobs";
 
@@ -24,7 +24,7 @@ export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow
       <p className="text-sm text-slate-500 mb-5">Drag a card to another column to change its stage.</p>
       <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-thin" data-testid="board">
         {STAGES.map((s) => {
-          const col = live.filter((j) => j.stage === s.key).sort(byFit);
+          const col = live.filter((j) => j.stage === s.key).sort(s.key === "ready" ? byReadyFit : byFit);
           return (
             <div key={s.key} data-testid={`col-${s.key}`}
               onDragOver={(e) => { e.preventDefault(); setOver(s.key); }} onDragLeave={() => setOver(null)}

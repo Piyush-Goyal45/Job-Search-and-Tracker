@@ -48,7 +48,7 @@ if schema != "public" and (schema == "test" or "--fixtures" in sys.argv):
     c.execute("""insert into app_settings(key, value) values ('profile', %s) on conflict (key) do update set value=excluded.value""",
               (json.dumps({"full_name": "Test Candidate", "email": "test@example.com", "city": "Mohali, Punjab", "notice_period": "30 days",
                            "current_ctc": "450000", "expected_ctc": "800000", "expected_ctc_only_when_asked": True, "relocation": "Yes, anywhere",
-                           "why_change": "To grow with bigger technical challenges and stronger mentorship.", "resume_facts": facts}),))
+                           "total_experience": "About 1.5 years including internships", "why_change": "To grow with bigger technical challenges and stronger mentorship.", "resume_facts": facts}),))
     j = c.execute("select j.id from jobs j join companies c on c.id=j.company_id where c.name ilike 'Bain%%'").fetchone()[0]
     c.execute("""insert into referrals(job_id,name,title,linkedin_url,reason,message) values (%s,'Test Person','Software Engineer',
         'https://www.linkedin.com/in/test-person','LPU alumnus on the PEG team','Hi Test, I noticed you are on the PEG tech team at Bain. Would you be open to referring me?')""", (j,))

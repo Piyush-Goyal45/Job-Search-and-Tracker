@@ -18,6 +18,12 @@
   function clearOutlines() { document.querySelectorAll("[data-dot-outline]").forEach((el) => { el.style.outline = el.dataset.dotOutline === "none" ? "" : el.dataset.dotOutline; delete el.dataset.dotOutline; }); }
   function targetEl(f) { return f.kind === "radio" || f.kind === "checkgroup" ? (f.group[0].closest("fieldset,[role=radiogroup]") || f.group[0].parentElement) : f.el; }
 
+  function fieldState(field) {
+    const el = field.el;
+    if (field.group) return field.group.map((x) => x.checked ? "1" : "0").join("");
+    return el.value ?? el.getAttribute("aria-valuetext") ?? el.textContent;
+  }
+
   function report() {
     const rows = S.items.map((it, idx) => ({ idx, label: it.field.label || "(no label)", status: it.ui, value: it.shown ?? (it.value != null ? String(it.value) : ""), note: it.note || "",
       source: it.source, kind: it.kind, question: it.ui === "ai" || it.source === "ai" }));
@@ -78,13 +84,17 @@
       if (qs.length) {
         qs.forEach((q) => { q._item.ui = "pending"; q._item.note = "Writing answer…"; });
         report();
+        const before = qs.map((q) => fieldState(q._item.field));
         const r = await send({ cmd: "answers", jobId: S.jobId, url: location.href, questions: qs.map((q) => ({ id: q.id, question: q.question, max_length: q.max_length, options: q.options })) });
-        for (const q of qs) {
+        for (const [index, q] of qs.entries()) {
           const it = q._item; const a = r?.answers?.find((x) => x.id === q.id);
-          if (!a || !a.answer) { it.ui = "check"; it.note = r?.error || "No answer; please fill it"; outline(targetEl(it.field), "check"); continue; }
+          if (!a || !a.answer) { it.ui = "check"; it.note = a?.warning || r?.error || "No answer; please fill it"; outline(targetEl(it.field), "check"); continue; }
+          if (!S.started || !it.field.el.isConnected || !C.visible(it.field.el) || before[index] !== fieldState(it.field)) {
+            it.ui = "check"; it.note = "Field changed while the AI was writing. Existing value kept."; continue;
+          }
           const shown = await C.apply(it, a.answer);
           it.value = a.answer; it.shown = shown || a.answer; it.source = "ai";
-          it.ui = shown ? "ai" : "check"; it.note = shown ? (a.warning || "AI answer: read before submitting") : "Couldn’t place the answer; copy it from here";
+          it.ui = shown ? "ai" : "check"; it.note = shown ? (a.warning || r?.fallback || "AI answer: read before submitting") : "Couldn’t place the answer; copy it from here";
           outline(targetEl(it.field), it.ui);
         }
         report();
@@ -115,11 +125,13 @@
 
   async function regen(idx) {
     const it = S.items[idx]; if (!it) return;
+    const before = fieldState(it.field);
     it.ui = "pending"; it.note = "Rewriting…"; report();
-    const r = await send({ cmd: "answers", jobId: S.jobId, url: location.href, questions: [{ id: "q", question: it.field.label, max_length: it.field.maxLength, options: it.field.options || null }] });
+    const r = await send({ cmd: "answers", jobId: S.jobId, url: location.href, questions: [{ id: "q", question: C.questionText(it.field), max_length: Number.isInteger(it.field.maxLength) ? Math.min(it.field.maxLength, 20000) : null, options: it.field.options || null }] });
     const a = r?.answers?.[0];
-    if (a?.answer) { const shown = await C.apply(it, a.answer); it.value = a.answer; it.shown = shown || a.answer; it.ui = shown ? "ai" : "check"; it.note = a.warning || "AI answer: read before submitting"; }
-    else { it.ui = "check"; it.note = r?.error || "No answer"; }
+    if (!S.started || !it.field.el.isConnected || !C.visible(it.field.el) || before !== fieldState(it.field)) { it.ui = "check"; it.note = "Field changed while the AI was writing. Existing value kept."; }
+    else if (a?.answer) { const shown = await C.apply(it, a.answer); it.value = a.answer; it.shown = shown || a.answer; it.ui = shown ? "ai" : "check"; it.note = a.warning || r?.fallback || "AI answer: read before submitting"; }
+    else { it.ui = "check"; it.note = a?.warning || r?.error || "No answer"; }
     outline(targetEl(it.field), it.ui); report();
   }
   async function setValue(idx, value) {

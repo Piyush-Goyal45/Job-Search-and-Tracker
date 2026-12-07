@@ -29,7 +29,10 @@ function stub({ profile, pdf }: { profile: unknown; pdf: string }) {
     T.__log.push(msg.cmd);
     switch (msg.cmd) {
       case "session": return { ok: true, profile: T.__profile, jobId: "11111111-1111-4111-8111-111111111111", matches: [{ id: "11111111-1111-4111-8111-111111111111", company: "Sifars Labs", title: "Software Engineer", platform: "LinkedIn" }], confident: true };
-      case "answers": T.__questions.push(...msg.questions); return { answers: msg.questions.map((q: any) => ({ id: q.id, answer: fake(q) })) };
+      case "answers":
+        T.__questions.push(...msg.questions);
+        if (T.__answerGate) await T.__answerGate;
+        return { answers: msg.questions.map((q: any) => ({ id: q.id, answer: fake(q) })) };
       case "resume": return { ok: true, base64: T.__pdf, filename: "vishal_sharma_sifars.pdf", label: "Tailored for Sifars Labs", source: "job" };
       case "report": T.__rows[fid] = msg.rows; await deliver(T, { cmd: "rows", frameId: fid, rows: msg.rows }); return { ok: true };
       case "broadcast": for (const w of T.__frames) await deliver(w, msg.payload); return { ok: true };
@@ -57,15 +60,22 @@ export async function serve(page: Page, file: string, host: string) {
 }
 
 /** Inject the extension into every frame (like chrome.scripting.executeScript allFrames) and press Start. */
-export async function startExtension(page: Page) {
+export async function startExtension(page: Page, holdAnswers = false) {
   // like the extension: every frame we can script; cross-origin third-party frames (captchas) get their own isolated copy, which the guard in content.js skips
   const top = new URL(page.url()).origin;
   const frames = page.frames().filter((f) => { try { const u = new URL(f.url()); return f === page.mainFrame() || u.origin === top || f.url() === "about:srcdoc"; } catch { return false; } });
   for (const f of frames) await f.evaluate(stub, { profile: PROFILE, pdf: PDF });
+  if (holdAnswers) await page.evaluate(() => {
+    const w = window as any;
+    w.__answerGate = new Promise<void>((resolve) => { w.__releaseAnswer = resolve; });
+  });
   for (const f of frames) { await f.addScriptTag({ path: path.join(EXT, "core.js") }); await f.addScriptTag({ path: path.join(EXT, "content.js") }); }
   // background.js sends {cmd:"start"} to all frames; the top frame mounts the panel
-  for (const f of frames) await f.evaluate(() => new Promise((res) => (window as any).__listeners[0]({ cmd: "start" }, {}, res)));
-  await settle(page);
+  for (const f of frames) await f.evaluate((hold) => {
+    const started = new Promise((res) => (window as any).__listeners[0]({ cmd: "start" }, {}, res));
+    if (!hold) return started;
+  }, holdAnswers);
+  if (!holdAnswers) await settle(page);
 }
 
 export async function settle(page: Page) {

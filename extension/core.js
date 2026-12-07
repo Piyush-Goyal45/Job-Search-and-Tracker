@@ -130,8 +130,9 @@
       let kind = tag === "select" ? "select" : tag === "textarea" ? "textarea" : el.isContentEditable && tag !== "input" ? "contenteditable"
         : type === "file" ? "file" : type === "checkbox" ? "checkbox" : type === "date" ? "date" : type === "number" ? "number"
         : (el.getAttribute("role") === "combobox" || el.getAttribute("aria-autocomplete") === "list" || tag === "button") ? "combobox" : "text";
-      const f = { el, kind, label: labelFor(el, doc), name: el.name || el.id || "", required: el.required || el.getAttribute("aria-required") === "true",
-        placeholder: el.placeholder || "", maxLength: el.maxLength > 0 ? el.maxLength : null,
+      const hint = clean(byIds(el.getAttribute("aria-describedby") || "", doc));
+      const f = { el, kind, hint, label: labelFor(el, doc), name: el.name || el.id || "", required: el.required || el.getAttribute("aria-required") === "true",
+        placeholder: el.placeholder || "", maxLength: el.maxLength >= 0 ? el.maxLength : null,
         autocomplete: el.getAttribute("autocomplete") || "", automation: el.getAttribute("data-automation-id") || "" };
       if (kind === "select") f.options = [...el.options].filter((o) => o.value !== "" || o.text.trim()).map((o) => clean(o.text)).filter((t) => !PH_RX.test(t));
       if (kind === "file") f.accept = el.accept || "";
@@ -562,7 +563,7 @@
       // text-like: typeahead inputs (LinkedIn city) behave like comboboxes
       let v = String(value);
       if ((f.kind === "number" || f.el.type === "number") && !/^-?\d+(\.\d+)?$/.test(v)) { const n = num(v); if (n == null) return false; v = String(n); }
-      if (f.maxLength && v.length > f.maxLength) v = v.slice(0, f.maxLength);
+      if (Number.isInteger(f.maxLength) && v.length > f.maxLength) v = v.slice(0, f.maxLength);
       if (await setText(f.el, v)) return v;
       // the page wiped free text it didn't like: a location/college field that wants a suggestion picked
       if (!f.el.value && /^(city|state|college|current_company|major)$/.test(k || "")) { const t = await typeahead(f.el, v, k); if (t) return t; }
@@ -577,9 +578,15 @@
     } catch { return false; }
   }
   /** Questions for the AI: one entry per field that needs a written or chosen answer. */
+  function questionText(field) {
+    const hint = field.hint || "";
+    return hint && /char(?:acter)?s?\b/i.test(hint) && !field.label.includes(hint)
+      ? `${field.label} (${hint})`.slice(0, 2000) : field.label;
+  }
+
   function questionsFor(items) {
-    return items.filter((i) => i.status === "ai").map((i, n) => ({ id: `q${n}`, question: i.field.label,
-      max_length: i.field.maxLength && i.field.maxLength < 10000 ? i.field.maxLength : null,
+    return items.filter((i) => i.status === "ai").map((i, n) => ({ id: `q${n}`, question: questionText(i.field),
+      max_length: Number.isInteger(i.field.maxLength) ? Math.min(i.field.maxLength, 20000) : null,
       options: i.field.options?.length ? i.field.options.slice(0, 60) : null, _item: i }));
   }
   /** Form structure for "Capture for dot": labels, types, options, our classification. Never values. */
@@ -597,5 +604,5 @@
     } catch { return ""; }
   }
 
-  globalThis.DotCore = { norm, clean, dedupe, platform, formRoot, labelFor, scan, classify, valueFor, matchOption, phoneParts, plan, apply, questionsFor, capture, setFile, peekOptions, sleep, visible, textOf };
+  globalThis.DotCore = { norm, clean, dedupe, platform, formRoot, labelFor, scan, classify, valueFor, matchOption, phoneParts, plan, apply, questionsFor, questionText, capture, setFile, peekOptions, sleep, visible, textOf };
 })();

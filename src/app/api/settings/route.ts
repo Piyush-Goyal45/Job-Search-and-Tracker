@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { EMPTY_PROFILE, PROVIDERS, PROVIDER_LABEL, REASONING, allSettings, extensionTokenInfo, getAI, getProfile, keyStatus, saveAI, saveProfile } from "@/lib/settings";
+import { DOT_MODEL, EMPTY_PROFILE, PROVIDERS, PROVIDER_LABEL, REASONING, allSettings, extensionTokenInfo, getAI, getProfile, keyStatus, saveAI, saveProfile } from "@/lib/settings";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
@@ -9,7 +9,7 @@ export async function GET() {
   return NextResponse.json({ profile, ai, keys, token, providers: PROVIDERS.map((p) => ({ id: p, label: PROVIDER_LABEL[p] })), reasoning: REASONING });
 }
 const ProfileS = z.object(Object.fromEntries(Object.entries(EMPTY_PROFILE).map(([k, v]) => [k, typeof v === "boolean" ? z.boolean().optional() : z.string().max(k === "resume_facts" ? 40000 : 2000).optional()])));
-const AIS = z.object({ provider: z.enum(PROVIDERS), model: z.string().min(1).max(120), reasoning: z.enum(REASONING) });
+const AIS = z.object({ provider: z.enum(PROVIDERS), model: z.string().min(1).max(120), reasoning: z.enum(REASONING) }).refine((a) => a.provider !== "dot-antigravity" || a.model === DOT_MODEL);
 export async function PUT(req: Request) {
   const body = await req.json().catch(() => ({}));
   const p = z.object({ profile: ProfileS.optional(), ai: AIS.optional() }).safeParse(body);

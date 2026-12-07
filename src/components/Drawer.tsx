@@ -287,7 +287,8 @@ function AnswersTab({ job }: { job: JobRow }) {
     const j = await r.json().catch(() => ({})); setBusy(false);
     if (!r.ok) { toast(j.error || "Couldn’t write the answer", false); return; }
     if (j.warning) toast(j.warning, false);
-    setQ(""); setLimit(""); await load();
+    if (j.fallback) toast(j.fallback);
+    if (j.answer) { setQ(""); setLimit(""); await load(); }
   }
   async function saveEdit() {
     if (!edit) return;
@@ -301,7 +302,7 @@ function AnswersTab({ job }: { job: JobRow }) {
         <p className="text-xs text-slate-500">Paste a question from the application. dot writes it as you, from your resume facts and this job’s description.</p>
         <textarea data-testid="answer-question" className={cx(inputCls, "mt-2 min-h-16")} placeholder="Why do you want to join us?" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="mt-2 flex items-center gap-2">
-          <input aria-label="Character limit" className={cx(inputCls, "w-36")} inputMode="numeric" placeholder="Char limit (opt.)" value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ""))} />
+          <input aria-label="Character limit" className={cx(inputCls, "w-36")} inputMode="numeric" placeholder="Default: 500" value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ""))} />
           <Button variant="primary" data-testid="answer-ask" disabled={busy || q.trim().length < 3} onClick={ask}>{busy ? <Loader2 className="size-4 animate-spin" /> : null}Write answer</Button>
         </div>
       </div>

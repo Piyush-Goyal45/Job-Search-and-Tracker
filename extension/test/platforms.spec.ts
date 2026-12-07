@@ -106,3 +106,34 @@ test("Naukri chatbot: answers each recruiter question as it appears, never press
   expect(answers[3][1]).toMatch(/React/);
   expect(await clicked(page)).toEqual([]);
 });
+
+test("Multi-step form: fills only the step on screen, then the next step on the next Start, and keeps your edits", async ({ page }) => {
+  await serve(page, path.join(SYN, "multistep_apply.html"), "careers.multistep.example");
+  await startExtension(page);
+  // step 1 filled
+  await expect(page.locator("#first")).toHaveValue("Vishal");
+  await expect(page.locator("#email")).toHaveValue("vishal.sharma@sifars.com");
+  await expect(page.locator("#ry")).toBeChecked();
+  // step 2 (hidden) untouched: no value, no choice, no file, no AI question asked for it
+  await expect(page.locator("#city")).toHaveValue("");
+  expect(await page.locator("#ay").isChecked()).toBe(false);
+  expect(await page.locator("#res").evaluate((e: HTMLInputElement) => e.files?.length ?? 0)).toBe(0);
+  expect((await questions(page)).map((q) => q.question).join("|")).not.toMatch(/work with us/);
+  // you change a filled value, then go to step 2 yourself
+  await page.locator("#first").fill("Vish");
+  await page.locator("#next").click();
+  await settle(page);                                   // the running session sees the new step by itself
+  await page.evaluate(() => new Promise((res) => (window as any).__listeners[0]({ cmd: "start" }, {}, res)));  // pressing Start again is harmless
+  await settle(page);
+  await expect(page.locator("#city")).toHaveValue(/Ludhiana/);
+  await expect(page.locator("#ay")).toBeChecked();
+  expect(await page.locator("#res").evaluate((e: HTMLInputElement) => e.files?.[0]?.name)).toBe("vishal_sharma_sifars.pdf");
+  await expect(page.locator("#why")).toHaveValue(/^Test answer/);
+  await expect(page.locator("#first")).toHaveValue("Vish");   // your edit survives
+  // "Re-scan & fill" with step 1 back on screen also keeps your edit
+  await page.evaluate(() => { document.getElementById("step1")!.style.display = "block"; });
+  await page.evaluate(() => new Promise((res) => (window as any).__listeners[0]({ cmd: "rescan" }, {}, res)));
+  await settle(page);
+  await expect(page.locator("#first")).toHaveValue("Vish");
+  expect(await clicked(page)).not.toContain("submit");
+});

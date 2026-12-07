@@ -168,3 +168,60 @@ test("W11 a job's Answers tab writes and saves an answer with the configured AI"
   expect(text.length).toBeGreaterThan(80);
   expect(text).not.toMatch(/\b(Java(?!Script)|Python|Kubernetes|Redux)\b/);
 });
+
+test("W12 dark / light / system theme toggles and survives a reload", async ({ page }) => {
+  await login(page);
+  const html = page.locator("html");
+  const toggle = page.getByTestId("theme-toggle");
+  const clickTo = async (want: RegExp) => { for (let i = 0; i < 3 && !want.test((await toggle.getAttribute("aria-label")) ?? ""); i++) await toggle.click(); };
+  await clickTo(/Theme: dark/);
+  await expect(html).toHaveClass(/\bdark\b/);
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg).toBe("rgb(11, 17, 32)");
+  await page.reload();
+  await expect(html).toHaveClass(/\bdark\b/);
+  await clickTo(/Theme: light/);
+  await expect(html).not.toHaveClass(/\bdark\b/);
+  await page.reload();
+  await expect(html).not.toHaveClass(/\bdark\b/);
+});
+
+test("W13 queues are ordered by best fit and paged 25 at a time", async ({ page }) => {
+  await login(page);
+  const { fitScore } = await import("../src/lib/fit");
+  // make sure there is a second page: add 6 throwaway jobs to the test schema, archived again at the end
+  const extra: string[] = await page.evaluate(async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const r = await fetch("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: `https://example.org/w13/${Date.now()}-${i}`, company: `W13 Fixture ${i}`, title: "Frontend Developer", experience: `${i} yrs` }) });
+      const j = await r.json(); if (j.id) ids.push(j.id);
+    }
+    return ids;
+  });
+  expect(extra.length).toBe(6);
+  await page.reload();
+  const jobs = await page.evaluate(async () => (await fetch("/api/jobs", { cache: "no-store" })).json());
+  const active = jobs.filter((j: { archived: boolean; stage: string }) => !j.archived && !["rejected", "ghosted", "offer"].includes(j.stage));
+  const rows = page.getByTestId("jobs-table").getByTestId("job-row");
+  await expect(rows.first()).toBeVisible();
+  const firstId = await rows.first().getAttribute("data-job-id");
+  const best = Math.max(...active.map(fitScore));
+  expect(fitScore(active.find((j: { id: string }) => j.id === firstId))).toBe(best);
+  // scores on the page never increase going down
+  const ids = await rows.evaluateAll((els) => els.map((e) => e.getAttribute("data-job-id")));
+  const scores = ids.map((id) => fitScore(active.find((j: { id: string }) => j.id === id)));
+  for (let i = 1; i < scores.length; i++) expect(scores[i]).toBeLessThanOrEqual(scores[i - 1]);
+  if (active.length > 25) {
+    await expect(rows).toHaveCount(25);
+    await expect(page.getByTestId("result-count")).toHaveText(`1–25 of ${active.length}`);
+    await page.getByTestId("page-next").click();
+    await expect(rows).toHaveCount(Math.min(25, active.length - 25));
+    await expect(page.getByTestId("result-count")).toHaveText(`26–${Math.min(50, active.length)} of ${active.length}`);
+    await page.getByRole("tab", { name: /Ready to apply/ }).first().click().catch(() => {});
+    await expect(page.getByTestId("result-count")).toHaveText(/^1–/);   // a new filter starts again on page 1
+  } else {
+    throw new Error(`expected more than 25 active jobs, got ${active.length}`);
+  }
+  await page.evaluate(async (ids) => { for (const id of ids) await fetch(`/api/jobs/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: true }) }); }, extra);
+});

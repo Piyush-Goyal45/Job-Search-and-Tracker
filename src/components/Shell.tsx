@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Briefcase, CircleHelp, Download, Inbox, MessageCircle, KanbanSquare, LayoutDashboard, LogOut, Plus, Settings } from "lucide-react";
 import { STAGES } from "@/lib/stages";
 import { Modal } from "./Modal";
+import { ThemeToggle } from "./ThemeToggle";
 import { Button, cx } from "./ui";
 
 export function Shell({ children, onAdd, slackThread }: { children: React.ReactNode; onAdd: () => void; slackThread?: string }) {
@@ -52,6 +53,7 @@ export function Shell({ children, onAdd, slackThread }: { children: React.ReactN
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
+            <ThemeToggle />
             <button type="button" onClick={() => setGuide(true)} aria-label="Stage guide" title="Stage guide" className="inline-flex items-center gap-1 rounded-lg p-2 text-slate-600 hover:bg-slate-100"><CircleHelp className="size-4" /><span className="hidden lg:inline text-sm">Stages</span></button>
             {slackThread && <a href={slackThread} target="_blank" rel="noreferrer" aria-label="Ask dot in Slack" title="Ask dot in Slack" className="inline-flex items-center gap-1 rounded-lg p-2 text-slate-600 hover:bg-slate-100"><MessageCircle className="size-4" /><span className="hidden lg:inline text-sm">Ask dot</span></a>}
             <a href="/api/export" className="hidden sm:inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100" title="Download everything (CSV + resume PDFs)">

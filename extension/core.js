@@ -15,11 +15,18 @@
     return s;
   }
   const textOf = (el) => (el ? dedupe((el.innerText ?? el.textContent ?? "").replace(/\s+/g, " ")) : "");
+  // Rendered = takes up space and no ancestor hides it. Steps of a multi-page form that aren't shown yet fail this.
+  const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
   const visible = (el) => {
     if (!el || !el.isConnected) return false;
-    if (el.type === "file" || el.type === "radio" || el.type === "checkbox") return true;   // often visually hidden behind custom UI
-    const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && cs.opacity !== "0";
+    if (el.closest("[hidden],[inert]")) return false;
+    if (el.type === "file" || el.type === "radio" || el.type === "checkbox") {
+      // custom widgets hide the real input; judge by its label/wrapper, so inputs on a hidden step stay untouched
+      const holder = (el.id && el.ownerDocument.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || el.closest("label") || el.parentElement;
+      return shown(el) || Boolean(holder && shown(holder));
+    }
+    const cs = getComputedStyle(el);
+    return shown(el) && cs.opacity !== "0";
   };
 
   // ---------------- platform detection ----------------
@@ -502,6 +509,14 @@
       const v = kind ? valueFor(kind, profile, f, { ...ctx, hasPhoneCode }) : undefined;
       if (v !== undefined && v !== null && v !== "") {
         it.value = v; it.source = "profile";
+        if (current && (f.kind === "radio" || f.kind === "checkgroup")) {
+          // a choice is already made (by you or the site): never flip it; flag it if it disagrees with your profile
+          const chosen = f.group.findIndex((g) => g.checked);
+          const same = matchOption(f.options, v, kind) === chosen;
+          it.status = same ? "ok-existing" : "check"; it.shown = f.options[chosen];
+          if (!same) it.note = `Already chosen: “${f.options[chosen]}”. Your profile says “${v}”`;
+          items.push(it); continue;
+        }
         if (current && f.kind !== "radio" && f.kind !== "checkgroup") {
           const same = kind === "phone" ? phoneParts(current).national === phoneParts(v).national
             : /linkedin|github|portfolio/.test(kind) ? norm(String(current).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")) === norm(String(v).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))
@@ -513,7 +528,7 @@
       }
       // unknown or questions -> AI (only if it looks like a real question or is required)
       if (f.kind === "file" || f.kind === "checkbox") { it.status = f.required ? "check" : "skip"; items.push(it); continue; }
-      if (current && !(f.kind === "radio" || f.kind === "checkgroup")) { it.status = "ok-existing"; items.push(it); continue; }
+      if (current) { it.status = "ok-existing"; if (f.kind === "radio" || f.kind === "checkgroup") it.shown = f.options[f.group.findIndex((g) => g.checked)]; items.push(it); continue; }
       if (isQuestionLike(f) || f.required || f.kind === "select" || f.kind === "radio" || f.kind === "combobox") {
         if (!f.label || f.label.length < 3) { it.status = "check"; it.note = "No label found"; items.push(it); continue; }
         it.status = "ai"; it.source = "ai"; items.push(it); continue;

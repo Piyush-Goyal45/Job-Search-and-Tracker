@@ -5,7 +5,7 @@
   if (window !== window.top && /(^|\.)(recaptcha\.net|hcaptcha\.com|google\.com|googleapis\.com|gstatic\.com|stripe\.com|doubleclick\.net|youtube\.com|vimeo\.com|facebook\.com|twitter\.com|cloudflare\.com|challenges\.cloudflare\.com)$/.test(location.hostname)) return;
   const C = globalThis.DotCore;
   const isTop = window === window.top;
-  const S = { started: false, items: [], processed: new WeakSet(), observer: null, timer: null, profile: null, jobId: null, frameId: null, busy: false, resume: null, fixedOnly: false };
+  const S = { started: false, items: [], processed: new WeakSet(), setBy: new WeakMap(), observer: null, timer: null, profile: null, jobId: null, frameId: null, busy: false, resume: null, fixedOnly: false };
   globalThis.__dotApply = S;
 
   const send = (msg) => new Promise((res) => { try { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r); }); } catch { res(null); } });
@@ -44,13 +44,17 @@
       // 1) fixed values from the profile: instant, no AI
       for (const it of plan) {
         S.items.push(it);
+        // Re-scan after you edited a field we had filled: keep your edit, never overwrite it.
+        const mine = S.setBy.get(it.field.el);
+        if (mine !== undefined && (it.status === "correct" || it.status === "fill") && it.current && String(it.current) !== String(mine)) { it.status = "ok-existing"; it.note = "Kept your edit"; }
         if (it.status === "fill" || it.status === "correct") {
           const shown = await C.apply(it);
+          if (shown) S.setBy.set(it.field.el, it.field.el.value ?? shown);
           it.shown = shown || it.value; it.ui = shown ? (it.status === "correct" ? "corrected" : "filled") : "failed";
           if (!shown) it.note = "Couldn’t set this field; please fill it";
           if (it.status === "correct" && shown) it.note = `Was “${String(it.current).slice(0, 60)}”`;
           if (shown && it.soft) { it.ui = "check"; it.note = it.soft; }
-        } else if (it.status === "ok-existing") { it.ui = "existing"; it.shown = String(it.current ?? ""); }
+        } else if (it.status === "ok-existing") { it.ui = "existing"; it.shown = it.shown ?? String(it.current ?? ""); }
         else if (it.status === "check") it.ui = "check";
         else if (it.status === "resume") it.ui = "check";
         else if (it.status === "ai" || it.status === "pending") it.ui = "pending";

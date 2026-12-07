@@ -1,8 +1,9 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlarmClock, Archive, CheckCircle2, Inbox, Rocket, Search, Send, Sparkles, UserRound } from "lucide-react";
 import { STAGES, TERMINAL_STAGES } from "@/lib/stages";
+import { byFit } from "@/lib/fit";
 import { AddJobModal } from "./AddJobModal";
 import { ApplyStats } from "./ApplyStats";
 import { Drawer } from "./Drawer";
@@ -29,7 +30,8 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
   const [view, setView] = useState<string>("active");
   const [q, setQ] = useState("");
   const [platform, setPlatform] = useState("");
-  const [sort, setSort] = useState("priority");
+  const [sort, setSort] = useState("best");
+  const [page, setPage] = useState(1);
   const [showArchived, setShowArchived] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -70,6 +72,7 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
     if (s) r = r.filter((j) => `${j.company} ${j.title} ${j.location ?? ""} ${j.notes ?? ""}`.toLowerCase().includes(s));
     const order = STAGES.map((x) => x.key) as string[];
     const by: Record<string, (a: JobRow, b: JobRow) => number> = {
+      best: (a, b) => byFit(a, b) || b.updated_at.localeCompare(a.updated_at),
       priority: (a, b) => (a.priority ?? 9) - (b.priority ?? 9) || order.indexOf(b.stage) - order.indexOf(a.stage) || (b.match_pct ?? 0) - (a.match_pct ?? 0),
       match: (a, b) => (b.match_pct ?? -1) - (a.match_pct ?? -1),
       posted: (a, b) => (b.posted_at ?? "").localeCompare(a.posted_at ?? ""),
@@ -79,6 +82,11 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
     return [...r].sort(by[sort]);
   }, [jobs, view, q, platform, sort, showArchived, due]);
 
+  const PAGE = 25;
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
+  useEffect(() => { setPage(1); }, [view, q, platform, sort, showArchived]);
+  const cur = Math.min(page, pages);
+  const shown = filtered.slice((cur - 1) * PAGE, cur * PAGE);
   const counts = (k: string) => live.filter((j) => {
     if (k === "active") return !TERMINAL_STAGES.includes(j.stage as never);
     if (k === "process") return ["screening", "interview"].includes(j.stage);
@@ -149,14 +157,14 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
             <option value="">All platforms</option>{platforms.map((p) => <option key={p}>{p}</option>)}
           </select>
           <select className={selectCls} value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
-            <option value="priority">Sort: Priority</option><option value="match">Sort: Match %</option><option value="posted">Sort: Newest posted</option>
+            <option value="best">Sort: Best fit</option><option value="priority">Sort: Priority</option><option value="match">Sort: Match %</option><option value="posted">Sort: Newest posted</option>
             <option value="followup">Sort: Follow-up date</option><option value="updated">Sort: Recently updated</option>
           </select>
           <button onClick={() => setShowArchived((s) => !s)} data-testid="archived-toggle" aria-pressed={showArchived}
             className={cx("inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium ring-1", showArchived ? "bg-slate-800 text-white ring-slate-800" : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50")}>
             <Archive className="size-4" />Archived
           </button>
-          <span className="ml-auto text-sm text-slate-500" data-testid="result-count">{filtered.length} shown</span>
+          <span className="ml-auto text-sm text-slate-500" data-testid="result-count">{filtered.length ? `${(cur - 1) * PAGE + 1}–${Math.min(cur * PAGE, filtered.length)} of ${filtered.length}` : "0 shown"}</span>
         </div>
       </section>
 
@@ -164,10 +172,23 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
         <p className="mb-3 inline-flex items-center gap-1.5 text-sm text-emerald-700"><CheckCircle2 className="size-4" />These have a resume ready. Hit Apply, then set the stage to Applied.</p>
       )}
 
-      <JobTable jobs={filtered} onOpen={setOpenId} onPatch={patchJob} onPatchReferral={patchReferral} />
+      <JobTable jobs={shown} onOpen={setOpenId} onPatch={patchJob} onPatchReferral={patchReferral} />
+      {pages > 1 && <Pager page={cur} pages={pages} onPage={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
 
       {open && <Drawer job={open} onClose={() => setOpenId(null)} onPatch={patchJob} onPatchReferral={patchReferral} reload={reload} />}
       {adding && <AddJobModal onClose={() => setAdding(false)} onAdded={async (id) => { setAdding(false); await reload(); setShowArchived(false); setView("saved"); setOpenId(id); }} />}
     </Shell>
   );
+}
+
+function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (p: number) => void }) {
+  const nums = [...new Set([1, page - 1, page, page + 1, pages].filter((n) => n >= 1 && n <= pages))].sort((a, b) => a - b);
+  const btn = "min-w-9 rounded-lg px-3 py-1.5 text-sm font-medium ring-1 ring-slate-200 disabled:opacity-40";
+  return <nav aria-label="Pages" data-testid="pager" className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+    <button className={cx(btn, "bg-white hover:bg-slate-50")} disabled={page === 1} onClick={() => onPage(page - 1)} data-testid="page-prev">Previous</button>
+    {nums.map((n, i) => <span key={n} className="flex items-center gap-1.5">{i > 0 && n - nums[i - 1] > 1 && <span className="text-slate-400">…</span>}
+      <button aria-current={n === page ? "page" : undefined} data-testid={`page-${n}`} onClick={() => onPage(n)}
+        className={cx(btn, n === page ? "bg-indigo-600 text-white ring-indigo-600" : "bg-white hover:bg-slate-50")}>{n}</button></span>)}
+    <button className={cx(btn, "bg-white hover:bg-slate-50")} disabled={page === pages} onClick={() => onPage(page + 1)} data-testid="page-next">Next</button>
+  </nav>;
 }

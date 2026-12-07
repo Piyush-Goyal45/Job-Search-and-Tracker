@@ -91,8 +91,13 @@ export async function extensionTokenInfo(all?: Record<string, unknown>) {
 export async function checkExtensionToken(header: string | null) {
   const token = header?.replace(/^Bearer\s+/i, "").trim();
   if (!token || !token.startsWith("cr_")) return false;
-  const t = await getSetting<{ hash: string }>("extension_token");
-  if (!t) return false;
-  const a = Buffer.from(hash(token)), b = Buffer.from(t.hash);
-  return a.length === b.length && timingSafeEqual(a, b);
+  // Two independent tokens: Vishal's own extension, and dot's browser (so neither replaces the other).
+  const all = await allSettings();
+  for (const key of ["extension_token", "dot_extension_token"]) {
+    const t = await getSetting<{ hash: string }>(key, all);
+    if (!t) continue;
+    const a = Buffer.from(hash(token)), b = Buffer.from(t.hash);
+    if (a.length === b.length && timingSafeEqual(a, b)) return true;
+  }
+  return false;
 }

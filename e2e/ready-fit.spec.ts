@@ -27,6 +27,15 @@ test("Ready fit weights real eligibility ahead of priority, recency, and keyword
   ]) expect(readyFitTier({ ...exact, ...overrides }, years)).toBeLessThan(matching);
 });
 
+test("Inside a fit tier, jobs posted in the last 90 days rank above older ones, even with a lower match", () => {
+  const base = { updated_at: "", applicants: null, resumes: [], referrals: [], easy_apply: false, salary_text: null, priority: 3, experience: "1–2 yrs", title: "Full-Stack Developer" };
+  const stale = { ...base, id: "stale", ready_fit_tier: 3, match_pct: 100, posted_at: new Date(Date.now() - 200 * 864e5).toISOString() };
+  const fresh = { ...base, id: "fresh", ready_fit_tier: 3, match_pct: 85, posted_at: new Date(Date.now() - 10 * 864e5).toISOString() };
+  const unknown = { ...base, id: "unknown", ready_fit_tier: 3, match_pct: 80, posted_at: null as unknown as string };
+  const higherTierStale = { ...stale, id: "tier4-stale", ready_fit_tier: 4 };
+  expect([stale, fresh, unknown, higherTierStale].sort(byReadyFit).map((j) => j.id)).toEqual(["tier4-stale", "fresh", "unknown", "stale"]);
+});
+
 test("Home and Board put eligible Ready jobs ahead of high-priority stretches without removing either", async ({ page }) => {
   test.skip(!!process.env.BASE_URL, "Only add ranking fixtures to the isolated test app");
   await login(page);

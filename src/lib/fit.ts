@@ -27,8 +27,13 @@ export const byFit = <T extends Parameters<typeof fitScore>[0]>(a: T, b: T) => f
 
 type ReadySortable = Parameters<typeof fitScore>[0] & Pick<JobRow, "id" | "updated_at" | "ready_fit_tier">;
 
+/** 1 = posted in the last 90 days (or date unknown), 0 = older. Fresh jobs come first inside each fit tier. */
+export const isFresh = (posted_at: string | null | undefined, now = Date.now()) =>
+  !posted_at || Number.isNaN(Date.parse(posted_at)) || now - Date.parse(posted_at) <= 90 * 864e5 ? 1 : 0;
+
 export const byReadyFit = (a: ReadySortable, b: ReadySortable) =>
   b.ready_fit_tier - a.ready_fit_tier ||
+  isFresh(b.posted_at) - isFresh(a.posted_at) ||
   (b.match_pct ?? -1) - (a.match_pct ?? -1) ||
   byFit(a, b) ||
   b.updated_at.localeCompare(a.updated_at) ||

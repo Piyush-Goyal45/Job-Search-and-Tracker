@@ -225,3 +225,26 @@ test("W13 queues are ordered by best fit and paged 25 at a time", async ({ page 
   }
   await page.evaluate(async (ids) => { for (const id of ids) await fetch(`/api/jobs/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: true }) }); }, extra);
 });
+
+test("W14 phone screen: no page is wider than the phone, stats strip on Home and Board", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  await login(page);
+  for (const path of ["/", "/board", "/inbox", "/settings"]) {
+    await page.goto(path); await page.waitForLoadState("networkidle");
+    const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+    expect(sw, `${path} is ${sw}px wide on a ${iw}px phone`).toBeLessThanOrEqual(iw + 1);
+    if (path === "/" || path === "/board") {
+      await expect(page.getByTestId("stats")).toBeVisible();
+      const box = await page.getByTestId("stat-ready").boundingBox();
+      expect(box!.height).toBeLessThan(70);          // compact
+      expect(box!.y).toBeLessThan(140);              // at the top, under the header
+    }
+  }
+  // Board strip jumps to the matching Home queue
+  await page.goto("/board");
+  await page.getByTestId("stat-ready").click();
+  await expect(page).toHaveURL(/\/\?view=ready/);
+  await expect(page.getByTestId("views").getByRole("tab", { name: /Ready to apply/ })).toHaveAttribute("aria-selected", "true");
+  await ctx.close();
+});

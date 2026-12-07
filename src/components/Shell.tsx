@@ -38,24 +38,25 @@ export function Shell({ children, onAdd, slackThread }: { children: React.ReactN
   return (
     <div className="min-h-screen" data-hydrated={ready ? "1" : undefined}>
       <header className="sticky top-0 z-30 bg-white/85 backdrop-blur border-b border-slate-200">
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 h-14 flex items-center gap-3">
-          <Link href="/" className="flex items-center gap-2 mr-2 sm:mr-4">
+        <div className="mx-auto max-w-[1440px] px-3 sm:px-6 h-14 flex items-center gap-1.5 sm:gap-3">
+          <Link href="/" className="flex shrink-0 items-center gap-2 sm:mr-4">
             <span className="size-8 rounded-lg bg-indigo-600 grid place-items-center text-white"><Briefcase className="size-4" /></span>
             <span className="font-semibold hidden sm:inline">Company Records</span>
           </Link>
-          <nav className="flex items-center gap-1">
+          <nav className="flex min-w-0 items-center gap-0.5 sm:gap-1">
             {nav.map((n) => (
               <Link key={n.href} href={n.href}
-                className={cx("inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium",
+                aria-label={n.label} title={n.label}
+                className={cx("inline-flex items-center gap-1.5 rounded-lg px-2 sm:px-3 py-1.5 text-sm font-medium",
                   path === n.href ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100")}>
-                <n.icon className="size-4" />{n.label}
+                <n.icon className="size-4" /><span className="hidden md:inline">{n.label}</span>
               </Link>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
             <ThemeToggle />
-            <button type="button" onClick={() => setGuide(true)} aria-label="Stage guide" title="Stage guide" className="inline-flex items-center gap-1 rounded-lg p-2 text-slate-600 hover:bg-slate-100"><CircleHelp className="size-4" /><span className="hidden lg:inline text-sm">Stages</span></button>
-            {slackThread && <a href={slackThread} target="_blank" rel="noreferrer" aria-label="Ask dot in Slack" title="Ask dot in Slack" className="inline-flex items-center gap-1 rounded-lg p-2 text-slate-600 hover:bg-slate-100"><MessageCircle className="size-4" /><span className="hidden lg:inline text-sm">Ask dot</span></a>}
+            <button type="button" onClick={() => setGuide(true)} aria-label="Stage guide" title="Stage guide" className="hidden sm:inline-flex items-center gap-1 rounded-lg p-2 text-slate-600 hover:bg-slate-100"><CircleHelp className="size-4" /><span className="hidden lg:inline text-sm">Stages</span></button>
+            {slackThread && <a href={slackThread} target="_blank" rel="noreferrer" aria-label="Ask dot in Slack" title="Ask dot in Slack" className="hidden sm:inline-flex items-center gap-1 rounded-lg p-2 text-slate-600 hover:bg-slate-100"><MessageCircle className="size-4" /><span className="hidden lg:inline text-sm">Ask dot</span></a>}
             <a href="/api/export" className="hidden sm:inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100" title="Download everything (CSV + resume PDFs)">
               <Download className="size-4" />Export
             </a>
@@ -67,7 +68,7 @@ export function Shell({ children, onAdd, slackThread }: { children: React.ReactN
       {guide && <Modal title="Stage guide" onClose={() => setGuide(false)}><dl className="space-y-2">
         {STAGES.map((s) => <div key={s.key} className="grid gap-1 rounded-lg bg-slate-50 px-3 py-2 sm:grid-cols-[9rem_1fr]"><dt className="font-semibold text-sm">{s.label}</dt><dd className="text-sm text-slate-600">{descriptions[s.key]}</dd></div>)}
       </dl></Modal>}
-      <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6">{children}</main>
+      <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-4 sm:py-6">{children}</main>
     </div>
   );
 }

@@ -1,74 +1,101 @@
 "use client";
-import { useMemo, useState } from "react";
-import { BarChart3, ChevronDown } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BarChart3, ChevronDown, TrendingDown, TrendingUp } from "lucide-react";
 import { cx, todayIST } from "./ui";
 import type { JobRow } from "./useJobs";
 
 const istDay = (iso: string) => new Date(Date.parse(iso) + 5.5 * 36e5).toISOString().slice(0, 10);
 const shift = (day: string, n: number) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
-const AFTER = ["screening", "interview", "offer"];
+const OUTCOMES = [
+  { key: "applied", label: "Waiting", color: "bg-sky-400" },
+  { key: "screening", label: "Screening", color: "bg-violet-500" },
+  { key: "interview", label: "Interview", color: "bg-indigo-500" },
+  { key: "offer", label: "Offer", color: "bg-emerald-500" },
+  { key: "rejected", label: "Rejected", color: "bg-rose-400" },
+  { key: "ghosted", label: "No reply", color: "bg-slate-400" },
+] as const;
 
-/** Application progress for Home. Everything is derived from jobs with an applied date (set when a job moves to Applied). */
+/** Applications summary on Home: what you applied to, when, where, and what came back. Derived from each job's applied date. */
 export function ApplyStats({ jobs }: { jobs: JobRow[] }) {
   const [open, setOpen] = useState(true);
+  useEffect(() => { const saved = localStorage.getItem("applyStatsOpen"); setOpen(saved ? saved === "1" : window.innerWidth >= 640); }, []);
+  const toggle = () => { setOpen(!open); localStorage.setItem("applyStatsOpen", open ? "0" : "1"); };
   const s = useMemo(() => {
     const today = todayIST();
     const applied = jobs.filter((j) => j.applied_at);
     const days = applied.map((j) => istDay(j.applied_at!));
-    const week = Array.from({ length: 7 }, (_, i) => shift(today, i - 6));
-    const perDay = week.map((d) => ({ d, n: days.filter((x) => x === d).length }));
+    const span = Array.from({ length: 14 }, (_, i) => shift(today, i - 13));
+    const perDay = span.map((d) => ({ d, n: days.filter((x) => x === d).length }));
+    const week = days.filter((d) => d > shift(today, -7)).length;
+    const lastWeek = days.filter((d) => d > shift(today, -14) && d <= shift(today, -7)).length;
     const byPlatform = Object.entries(applied.reduce<Record<string, number>>((a, j) => { a[j.platform] = (a[j.platform] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]);
-    const stage = (k: string) => applied.filter((j) => j.stage === k).length;
-    const responded = applied.filter((j) => AFTER.includes(j.stage) || j.stage === "rejected").length;
-    const referralsSent = jobs.reduce((a, j) => a + j.referrals.filter((r) => r.status !== "to_contact").length, 0);
-    const referralsReady = jobs.filter((j) => !j.archived && ["ready", "tailoring"].includes(j.stage)).reduce((a, j) => a + j.referrals.filter((r) => r.status === "to_contact").length, 0);
-    return {
-      total: applied.length, today: days.filter((d) => d === today).length,
-      week: days.filter((d) => d >= week[0]).length, perDay, byPlatform,
-      funnel: [["Applied, waiting", stage("applied")], ["Screening", stage("screening")], ["Interview", stage("interview")], ["Offer", stage("offer")], ["Rejected", stage("rejected")], ["Ghosted", stage("ghosted")]] as [string, number][],
-      responseRate: applied.length ? Math.round((100 * responded) / applied.length) : 0,
-      couldnt: jobs.filter((j) => j.stage === "blocked" && !j.archived).length, referralsSent, referralsReady,
-    };
+    const outcome = OUTCOMES.map((o) => ({ ...o, n: applied.filter((j) => j.stage === o.key).length }));
+    const heard = applied.filter((j) => ["screening", "interview", "offer", "rejected"].includes(j.stage)).length;
+    const contacted = jobs.reduce((a, j) => a + j.referrals.filter((r) => r.status !== "to_contact").length, 0);
+    const toSend = jobs.filter((j) => ["ready", "tailoring"].includes(j.stage)).reduce((a, j) => a + j.referrals.filter((r) => r.status === "to_contact").length, 0);
+    return { total: applied.length, today: days.filter((d) => d === today).length, week, lastWeek, perDay, byPlatform, outcome,
+      rate: applied.length ? Math.round((100 * heard) / applied.length) : 0, heard, contacted, toSend, todayKey: today };
   }, [jobs]);
   const max = Math.max(1, ...s.perDay.map((x) => x.n));
-  return <section className="mb-5 rounded-2xl border border-slate-200 bg-white" data-testid="apply-stats">
-    <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-3 text-left">
-      <BarChart3 className="size-4 text-indigo-600" /><span className="font-semibold">Applications</span>
-      <span className="text-sm text-slate-500">· {s.today} today · {s.week} this week · {s.total} total</span>
-      <ChevronDown className={cx("ml-auto size-4 text-slate-400 transition", open && "rotate-180")} />
+  const delta = s.week - s.lastWeek;
+  const Kpi = ({ id, label, value, sub }: { id: string; label: string; value: string | number; sub?: React.ReactNode }) => (
+    <div className="rounded-xl bg-slate-50 px-3 py-2.5" data-testid={id}>
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <p className="text-2xl font-semibold tabular-nums leading-tight">{value}</p>
+      {sub && <p className="text-xs text-slate-500">{sub}</p>}
+    </div>
+  );
+  return <section className="mb-5 rounded-2xl bg-white ring-1 ring-slate-200 shadow-sm" data-testid="apply-stats">
+    <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-3 text-left">
+      <BarChart3 className="size-4 shrink-0 text-indigo-600" /><span className="font-semibold">Applications</span>
+      <span className="truncate text-sm text-slate-500"><b className="font-semibold text-slate-700">{s.today}</b> today · <b className="font-semibold text-slate-700">{s.week}</b> this week · <b className="font-semibold text-slate-700">{s.total}</b> total</span>
+      <ChevronDown className={cx("ml-auto size-4 shrink-0 text-slate-400 transition", open && "rotate-180")} />
     </button>
-    {open && <div className="grid gap-4 border-t border-slate-100 p-4 md:grid-cols-4">
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Applied</p>
-        <div className="mt-1 grid grid-cols-3 gap-2 text-center">
-          {[["Today", s.today], ["7 days", s.week], ["Total", s.total]].map(([l, v]) => <div key={l} className="rounded-xl bg-slate-50 p-2" data-testid={`applied-${String(l).toLowerCase().replace(" ", "")}`}><p className="text-xl font-semibold">{v}</p><p className="text-xs text-slate-500">{l}</p></div>)}
+    {open && <div className="grid gap-4 border-t border-slate-100 p-4 lg:grid-cols-5">
+      <div className="space-y-4 lg:col-span-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Kpi id="applied-today" label="Today" value={s.today} />
+          <Kpi id="applied-7days" label="Last 7 days" value={s.week}
+            sub={<span className={cx("inline-flex items-center gap-0.5", delta > 0 ? "text-emerald-700" : delta < 0 ? "text-rose-700" : "")}>
+              {delta > 0 ? <TrendingUp className="size-3" /> : delta < 0 ? <TrendingDown className="size-3" /> : null}{delta === 0 ? "same as week before" : `${delta > 0 ? "+" : ""}${delta} vs week before`}</span>} />
+          <Kpi id="applied-total" label="Total applied" value={s.total} />
+          <Kpi id="applied-rate" label="Heard back" value={`${s.rate}%`} sub={`${s.heard} of ${s.total}`} />
         </div>
-        <p className="mt-2 text-xs text-slate-500">Response rate {s.responseRate}% · couldn’t apply {s.couldnt}</p>
-      </div>
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Last 7 days</p>
-        <div className="mt-2 flex h-20 items-end gap-1.5" aria-label="Applications per day, last 7 days">
-          {s.perDay.map((x) => <div key={x.d} className="flex flex-1 flex-col items-center gap-1" title={`${x.d}: ${x.n}`}>
-            <span className="text-[10px] text-slate-500">{x.n || ""}</span>
-            <div className="w-full rounded-t bg-indigo-500" style={{ height: `${(x.n / max) * 48}px`, minHeight: x.n ? 3 : 1, opacity: x.n ? 1 : 0.15 }} />
-            <span className="text-[10px] text-slate-400">{new Date(x.d).toLocaleDateString("en-IN", { weekday: "narrow" })}</span>
-          </div>)}
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Applications per day · last 14 days</p>
+          <div className="flex h-32 items-end gap-1" role="img" aria-label={`Applications per day: ${s.perDay.map((x) => x.n).join(", ")}`}>
+            {s.perDay.map((x) => <div key={x.d} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${x.d}: ${x.n}`}>
+              <span className="text-[11px] tabular-nums text-slate-600">{x.n || ""}</span>
+              <div className={cx("w-full rounded-t-md", x.d === s.todayKey ? "bg-indigo-600" : "bg-indigo-400/70", !x.n && "bg-slate-200")}
+                style={{ height: x.n ? `${Math.max(6, (x.n / max) * 84)}px` : "3px" }} />
+              <span className={cx("text-[10px] leading-none", x.d === s.todayKey ? "font-semibold text-indigo-700" : "text-slate-400")}>
+                {new Date(x.d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric" })}</span>
+            </div>)}
+          </div>
         </div>
       </div>
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">By platform</p>
-        <ul className="mt-1 space-y-1 text-sm" data-testid="applied-by-platform">
-          {s.byPlatform.length === 0 && <li className="text-slate-400">No applications yet</li>}
-          {s.byPlatform.slice(0, 6).map(([p, n]) => <li key={p} className="flex items-center gap-2"><span className="w-24 truncate text-slate-600">{p}</span>
-            <span className="h-2 rounded bg-sky-400" style={{ width: `${(n / s.total) * 100}%`, maxWidth: "60%" }} /><span className="text-xs text-slate-500">{n}</span></li>)}
-        </ul>
-      </div>
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Where they stand</p>
-        <ul className="mt-1 space-y-0.5 text-sm">
-          {s.funnel.map(([l, n]) => <li key={l} className="flex justify-between"><span className="text-slate-600">{l}</span><span className="font-medium">{n}</span></li>)}
-        </ul>
-        <p className="mt-2 text-xs text-slate-500">Referrals: {s.referralsSent} contacted · {s.referralsReady} ready to send</p>
+      <div className="space-y-4 lg:col-span-2">
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Where you applied</p>
+          <ul className="space-y-1.5 text-sm" data-testid="applied-by-platform">
+            {s.byPlatform.length === 0 && <li className="text-slate-400">No applications yet</li>}
+            {s.byPlatform.slice(0, 6).map(([p, n]) => <li key={p} className="grid grid-cols-[6.5rem_1fr_3.5rem] items-center gap-2">
+              <span className="truncate text-slate-700">{p}</span>
+              <span className="h-2.5 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-sky-500" style={{ width: `${(n / s.total) * 100}%` }} /></span>
+              <span className="text-right text-xs tabular-nums text-slate-600">{n} · {Math.round((n / s.total) * 100)}%</span>
+            </li>)}
+          </ul>
+        </div>
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">What happened next</p>
+          <div className="flex h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+            {s.outcome.filter((o) => o.n).map((o) => <span key={o.key} className={o.color} style={{ width: `${(o.n / Math.max(1, s.total)) * 100}%` }} />)}
+          </div>
+          <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
+            {s.outcome.map((o) => <li key={o.key} className="flex items-center gap-1.5"><span className={cx("size-2 rounded-full", o.color)} /><span className="text-slate-600">{o.label}</span><span className="ml-auto font-semibold tabular-nums">{o.n}</span></li>)}
+          </ul>
+          <p className="mt-2 text-xs text-slate-500">Referral messages: {s.contacted} sent · {s.toSend} ready to send</p>
+        </div>
       </div>
     </div>}
   </section>;

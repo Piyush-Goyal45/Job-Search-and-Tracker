@@ -1,9 +1,12 @@
 import { Board } from "@/components/Board";
 import { ToastProvider } from "@/components/ui";
 import { listJobs } from "@/lib/queries";
+import { sql } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  return <ToastProvider><Board initial={await listJobs()} slackThread={process.env.SLACK_THREAD_URL} /></ToastProvider>;
+  const jobs = await listJobs();
+  const [u] = await sql`select count(*)::int as n from emails where job_id is null and needs_review`;
+  return <ToastProvider><Board initial={jobs} unmatched={u.n} slackThread={process.env.SLACK_THREAD_URL} /></ToastProvider>;
 }

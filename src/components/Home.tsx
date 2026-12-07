@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlarmClock, Archive, CheckCircle2, Inbox, Rocket, Search, Send, Sparkles, UserRound } from "lucide-react";
+import { AlarmClock, Archive, CheckCircle2, Inbox, Search, UserRound } from "lucide-react";
 import { STAGES, TERMINAL_STAGES } from "@/lib/stages";
 import { byFit } from "@/lib/fit";
 import { AddJobModal } from "./AddJobModal";
 import { ApplyStats } from "./ApplyStats";
+import { StatStrip } from "./StatStrip";
 import { Drawer } from "./Drawer";
 import { JobTable } from "./JobTable";
 import { Shell } from "./Shell";
@@ -38,19 +39,13 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
   const router = useRouter();
   const goInbox = (tab: "unread"|"unmatched") => router.push(`/inbox?tab=${tab}`);
   const [unmatchedCount] = useState(unmatched);
+  useEffect(() => { const v = new URLSearchParams(window.location.search).get("view"); if (v) setView(v); }, []);
   const today = todayIST();
 
   const live = jobs.filter((j) => !j.archived);
   const due = live.filter((j) => j.follow_up_at && j.follow_up_at <= today && !TERMINAL_STAGES.includes(j.stage as never));
-  const newMail = live.reduce((a, j) => a + j.new_emails, 0) + unmatchedCount;
   const toContact = live.filter((j) => ["tailoring", "ready", "saved"].includes(j.stage) && j.referrals.some((r) => r.status === "to_contact"));
-  const stats = [
-    { key: "ready", label: "Ready to apply", value: live.filter((j) => j.stage === "ready").length, icon: Rocket, tone: "text-emerald-600 bg-emerald-50" },
-    { key: "applied", label: "Applied", value: live.filter((j) => j.stage === "applied").length, icon: Send, tone: "text-sky-600 bg-sky-50" },
-    { key: "process", label: "In process", value: live.filter((j) => ["screening", "interview"].includes(j.stage)).length, icon: Sparkles, tone: "text-indigo-600 bg-indigo-50" },
-    { key: "due", label: "Follow-ups due", value: due.length, icon: AlarmClock, tone: "text-rose-600 bg-rose-50" },
-    { key: "mail", label: "New emails", value: newMail, icon: Inbox, tone: "text-amber-600 bg-amber-50" },
-  ];
+
 
   const platforms = useMemo(() => [...new Set(jobs.map((j) => j.platform))].sort(), [jobs]);
   const filtered = useMemo(() => {
@@ -97,26 +92,15 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
 
   return (
     <Shell onAdd={() => setAdding(true)} slackThread={slackThread}>
-      <div className="flex flex-wrap items-end justify-between gap-2 mb-5">
+      <StatStrip jobs={jobs} unmatched={unmatchedCount} active={view}
+        onSelect={(k) => { if (k === "mail") { goInbox(unmatchedCount ? "unmatched" : "unread"); return; } setShowArchived(false); setView(k); }} />
+
+      <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Today</h1>
           <p className="text-sm text-slate-500">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })} · {live.length} jobs tracked</p>
         </div>
       </div>
-
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5" data-testid="stats">
-        {stats.map((s) => (
-          <button key={s.key} data-testid={`stat-${s.key}`} onClick={() => { if (s.key === "mail") { goInbox(unmatchedCount ? "unmatched" : "unread"); return; } setShowArchived(false); setView(s.key); }}
-            className={cx("text-left rounded-2xl bg-white p-4 ring-1 shadow-sm transition hover:shadow-md", view === s.key ? "ring-indigo-400" : "ring-slate-200")}>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-500">{s.label}</span>
-              <span className={cx("grid size-8 place-items-center rounded-lg", s.tone)}><s.icon className="size-4" /></span>
-            </div>
-            <p className="mt-2 text-3xl font-semibold tabular-nums" data-testid={`stat-${s.key}-value`}>{s.value}</p>
-            {s.key === "mail" && <span className="text-xs font-medium text-indigo-700">Open inbox · Check Gmail</span>}
-          </button>
-        ))}
-      </section>
 
       <ApplyStats jobs={live} />
 
@@ -140,7 +124,7 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
       )}
 
       <section className="mb-3 space-y-3">
-        <div className="flex gap-1 overflow-x-auto scrollbar-thin rounded-xl bg-white p-1 ring-1 ring-slate-200 shadow-sm w-fit max-w-full" role="tablist" data-testid="views">
+        <div className="flex gap-1 overflow-x-auto scrollbar-thin rounded-xl bg-white p-1 ring-1 ring-slate-200 shadow-sm w-full sm:w-fit sm:max-w-full" role="tablist" data-testid="views">
           {VIEWS.map((v) => (
             <button key={v.key} role="tab" aria-selected={!showArchived && view === v.key} onClick={() => { setShowArchived(false); setView(v.key); }}
               className={cx("whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium", !showArchived && view === v.key ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100")}>

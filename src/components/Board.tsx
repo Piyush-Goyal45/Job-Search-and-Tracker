@@ -4,11 +4,12 @@ import { STAGES } from "@/lib/stages";
 import { AddJobModal } from "./AddJobModal";
 import { Drawer } from "./Drawer";
 import { Shell } from "./Shell";
+import { StatStrip } from "./StatStrip";
 import { byFit } from "@/lib/fit";
 import { cx, MatchPill, PlatformBadge, relDay } from "./ui";
 import { useJobs, type JobRow } from "./useJobs";
 
-export function Board({ initial, slackThread }: { initial: JobRow[]; slackThread?: string }) {
+export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow[]; slackThread?: string; unmatched?: number }) {
   const { jobs, reload, patchJob, patchReferral } = useJobs(initial);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -18,6 +19,7 @@ export function Board({ initial, slackThread }: { initial: JobRow[]; slackThread
 
   return (
     <Shell onAdd={() => setAdding(true)} slackThread={slackThread}>
+      <StatStrip jobs={jobs} unmatched={unmatched} onSelect={(k) => { window.location.href = k === "mail" ? "/inbox" : `/?view=${k}`; }} />
       <h1 className="text-2xl font-semibold tracking-tight mb-1">Board</h1>
       <p className="text-sm text-slate-500 mb-5">Drag a card to another column to change its stage.</p>
       <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-thin" data-testid="board">

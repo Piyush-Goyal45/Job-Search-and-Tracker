@@ -51,3 +51,13 @@ python worker/tests/test_gmail_rules.py
 ## Test database isolation
 
 Use a dedicated database for tests when available. Reset requires an explicit test-prefixed schema, qualifies every table name, and does not cascade. Worker and web database connections use only the selected schema and PostgreSQL’s system catalog, with no fallback to production. Never run a reset against the production schema.
+
+### Written answers on the dot computer
+
+Settings → AI for written answers → **dot computer · Antigravity** uses the Antigravity CLI already signed in on dot. Gemini remains the initial setting and the automatic fallback for Antigravity. Claude, OpenAI and OpenCode continue to use their API-key options. No CLI subscription credentials are copied to Vercel or the extension.
+
+On dot, apply `db/migrations/005_dot_answer_queue.sql` to the dashboard schema. Run `node worker/dot_answers.mjs` as a single background process, with `DOT_QUEUE_SCHEMA` set explicitly, `DOT_QUEUE_DATABASE_URL` pointing to that database, and a dedicated `DOT_QUEUE_SECRET` matching the app. Use a database role with only schema usage and queue-table access when provisioning the worker. Never commit the environment file. `node worker/dot_answers.mjs --smoke` checks the CLI sign-in without reading the dashboard or requiring database credentials. After a host restart, restart the worker if it is not supervised by the host. Until it returns, Gemini handles requests and the UI identifies the fallback.
+
+There is no inbound endpoint on dot. The dashboard encrypts each batch in the database, and deletes it after reading it or falling back. Expired batches are not processed. The worker never receives application-page cookies or the extension token and does not pass database credentials to the CLI. The shortest explicit character limit wins, otherwise the default is 500. Answers outside the limit, unsupported claims and invalid dropdown choices are left for review.
+
+For a live integration test with fixture data, build the app, then run `DOT_LIVE_TEST=1 E2E_DB_SCHEMA=test_dot_answers npx playwright test e2e/dot-queue.spec.ts` with the test environment and Gemini key configured. This makes one Antigravity and one Gemini request.

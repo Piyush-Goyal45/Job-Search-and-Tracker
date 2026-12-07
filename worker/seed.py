@@ -10,7 +10,7 @@ if reset and not re.fullmatch(r"test[a-z0-9_]*", schema):
     sys.exit("Reset is permitted only for explicitly named test schemas")
 c = connect(schema)
 if reset:
-    for t in ["form_captures", "answers", "app_settings", "events", "emails", "referrals", "resumes", "jobs", "companies", "meta"]:
+    for t in ["dot_answer_queue", "form_captures", "answers", "app_settings", "events", "emails", "referrals", "resumes", "jobs", "companies", "meta"]:
         c.execute(sql.SQL("drop table if exists {}.{}").format(sql.Identifier(schema), sql.Identifier(t)))
 c.execute((ROOT / "db/schema.sql").read_text().replace("create extension if not exists pgcrypto;", ""))
 CSV = sorted(HOME.glob("slack-files/*vishal_job_matches_2026-12-05_v2.csv"))[-1]

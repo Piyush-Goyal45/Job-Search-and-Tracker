@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+if (!process.env.BASE_URL) {
+  process.env.DOT_QUEUE_SECRET ||= "synthetic-queue-secret-test-database-only";
+}
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,

@@ -137,3 +137,20 @@ test("Multi-step form: fills only the step on screen, then the next step on the 
   await expect(page.locator("#first")).toHaveValue("Vish");
   expect(await clicked(page)).not.toContain("submit");
 });
+
+test("Written answer uses field guidance and never overwrites a value entered while waiting", async ({ page }) => {
+  await page.route("https://careers.limit.example/apply", (route) => route.fulfill({
+    contentType: "text/html",
+    body: '<form><label for="why">Why do you want to work with us?</label><textarea id="why" maxlength="90" aria-describedby="hint"></textarea><span id="hint">Maximum of 50 characters</span></form>',
+  }));
+  await page.goto("https://careers.limit.example/apply");
+  await startExtension(page, true);
+  await expect.poll(() => questions(page)).toEqual([expect.objectContaining({
+    question: expect.stringContaining("Maximum of 50 characters"), max_length: 90,
+  })]);
+  await page.locator("#why").fill("I typed this while waiting.");
+  await page.evaluate(() => (window as any).__releaseAnswer());
+  await settle(page);
+  await expect(page.locator("#why")).toHaveValue("I typed this while waiting.");
+  expect(await rows(page)).toContainEqual(expect.objectContaining({ status: "check", note: expect.stringContaining("Existing value kept") }));
+});

@@ -116,7 +116,7 @@ test("W9 settings: profile, AI choice, keys masked, extension token guards the a
   await login(page);
   await page.goto("/settings");
   await expect(page.getByTestId("ai-settings")).toBeVisible();
-  await expect(page.getByTestId("ai-provider").locator("option")).toHaveCount(4);
+  await expect(page.getByTestId("ai-provider").locator("option")).toHaveCount(5);
   const notice = `${30 + (Date.now() % 50)} days`;
   await page.getByTestId("p-notice_period").fill(notice);
   await page.getByTestId("profile-save").click();

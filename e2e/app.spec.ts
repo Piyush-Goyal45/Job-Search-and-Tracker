@@ -222,3 +222,13 @@ test("T19 mobile layout uses cards without horizontal overflow", async ({ browse
   await expect(page.getByTestId("drawer")).toBeVisible();
   await ctx.close();
 });
+
+test("login never submits credentials as a URL query before JavaScript is ready", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    await page.goto(new URL("/login", baseURL).href);
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeDisabled();
+    await expect(page.locator("form")).toHaveAttribute("method", "post");
+  } finally { await context.close(); }
+});

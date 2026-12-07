@@ -17,6 +17,7 @@ const GROUPS: { title: string; fields: [string, string, ("area" | "check")?][] }
     ["expected_ctc_only_when_asked", "Give expected CTC only when a form asks for it", "check"], ["relocation", "Relocation"], ["work_authorization", "Work authorization"], ["needs_sponsorship", "Needs visa sponsorship"],
     ["gender", "Gender"], ["disability", "Disability"], ["why_change", "Why I'm looking to change jobs", "area"], ["extra_notes", "Other facts the AI may use", "area"]] },
 ];
+const DOT = "dot-antigravity";
 const REASON_LABEL: Record<string, string> = { off: "Off (fastest)", low: "Low", medium: "Medium", high: "High (slowest)" };
 
 export function SettingsPage({ slackThread }: { slackThread?: string }) {
@@ -28,7 +29,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
   const [modelErr, setModelErr] = useState("");
   const [keyInput, setKeyInput] = useState("");
   const [busy, setBusy] = useState("");
-  const [test, setTest] = useState<{ answer?: string; ms?: number; error?: string } | null>(null);
+  const [test, setTest] = useState<{ answer?: string; ms?: number; fallback?: string; error?: string } | null>(null);
   const [token, setToken] = useState("");
   const [loadErr, setLoadErr] = useState("");
   const load = useCallback(async () => {
@@ -44,7 +45,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
     const j = await r.json().catch(() => ({}));
     if (r.ok) setModels(j.models); else setModelErr(j.error || "Couldn’t load models");
   }, []);
-  useEffect(() => { if (d?.keys[ai.provider]?.set) loadModels(ai.provider); else { setModels([]); setModelErr(""); } }, [ai.provider, d, loadModels]);
+  useEffect(() => { if (d && ai.provider !== DOT && d.keys[ai.provider]?.set) loadModels(ai.provider); else { setModels([]); setModelErr(""); } }, [ai.provider, d, loadModels]);
 
   async function save(body: object, msg: string) {
     setBusy("save");
@@ -60,7 +61,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
   async function runTest() {
     setBusy("test"); setTest(null);
     const r = await fetch("/api/settings/test", { method: "POST" }); const j = await r.json().catch(() => ({}));
-    setBusy(""); setTest(r.ok ? { answer: j.answer, ms: j.ms } : { error: j.error || "Test failed" });
+    setBusy(""); setTest(r.ok ? { answer: j.answer, ms: j.ms, fallback: j.fallback } : { error: j.error || "Test failed" });
   }
   async function newToken() {
     if (d?.token && !confirm("Make a new token? The old one stops working in the extension.")) return;
@@ -69,6 +70,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
   }
   if (!d) return <Shell onAdd={() => { window.location.href = "/"; }} slackThread={slackThread}><p role={loadErr ? "alert" : undefined} className={cx("text-sm", loadErr ? "text-rose-700" : "text-slate-500")}>{loadErr || "Loading settings…"}</p></Shell>;
   const key = d.keys[ai.provider];
+  const onDot = ai.provider === DOT;
   const dirty = JSON.stringify(profile) !== JSON.stringify(d.profile);
   return <Shell onAdd={() => { window.location.href = "/"; }} slackThread={slackThread}>
     <div className="mx-auto max-w-4xl space-y-6 pb-24">
@@ -79,27 +81,27 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
         <h2 className="flex items-center gap-2 font-semibold"><Sparkles className="size-4 text-indigo-600" />AI for written answers</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <label className="text-sm"><span className="mb-1 block text-slate-600">Provider</span>
-            <select data-testid="ai-provider" className={inputCls} value={ai.provider} onChange={(e) => setAI({ ...ai, provider: e.target.value, model: "" })}>
-              {d.providers.map((p) => <option key={p.id} value={p.id}>{p.label}{d.keys[p.id]?.set ? "" : " (no key)"}</option>)}
+            <select data-testid="ai-provider" className={inputCls} value={ai.provider} onChange={(e) => setAI({ ...ai, provider: e.target.value, model: e.target.value === DOT ? "default" : "", reasoning: e.target.value === DOT && ai.reasoning === "off" ? "low" : ai.reasoning })}>
+              {d.providers.map((p) => <option key={p.id} value={p.id}>{p.label}{p.id === DOT || d.keys[p.id]?.set ? "" : " (no key)"}</option>)}
             </select></label>
           <label className="text-sm"><span className="mb-1 block text-slate-600">Model</span>
-            {models.length ? <select data-testid="ai-model" className={inputCls} value={ai.model} onChange={(e) => setAI({ ...ai, model: e.target.value })}>
+            {onDot ? <input data-testid="ai-model" className={inputCls} value="Antigravity default" readOnly /> : models.length ? <select data-testid="ai-model" className={inputCls} value={ai.model} onChange={(e) => setAI({ ...ai, model: e.target.value })}>
               {!models.includes(ai.model) && <option value={ai.model}>{ai.model || "Choose a model"}</option>}
               {models.map((m) => <option key={m} value={m}>{m}</option>)}
             </select> : <input data-testid="ai-model" className={inputCls} value={ai.model} placeholder={key?.set ? "Loading models…" : "Add a key first"} onChange={(e) => setAI({ ...ai, model: e.target.value })} />}
             {modelErr && <span className="mt-1 block text-xs text-rose-700">{modelErr}</span>}</label>
           <label className="text-sm"><span className="mb-1 block text-slate-600">Reasoning</span>
             <select data-testid="ai-reasoning" className={inputCls} value={ai.reasoning} onChange={(e) => setAI({ ...ai, reasoning: e.target.value })}>
-              {d.reasoning.map((r) => <option key={r} value={r}>{REASON_LABEL[r]}</option>)}
+              {d.reasoning.filter((r) => !onDot || r !== "off").map((r) => <option key={r} value={r}>{REASON_LABEL[r]}</option>)}
             </select></label>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button variant="primary" data-testid="ai-save" disabled={busy !== "" || !ai.model || JSON.stringify(ai) === JSON.stringify(d.ai)} onClick={() => save({ ai }, "AI choice saved")}>Save AI choice</Button>
-          <Button data-testid="ai-test" disabled={busy !== "" || !d.keys[d.ai.provider]?.set} onClick={runTest}>{busy === "test" ? <Loader2 className="size-4 animate-spin" /> : <Wand2 className="size-4" />}Test saved choice</Button>
+          <Button data-testid="ai-test" disabled={busy !== "" || (d.ai.provider !== DOT && !d.keys[d.ai.provider]?.set)} onClick={runTest}>{busy === "test" ? <Loader2 className="size-4 animate-spin" /> : <Wand2 className="size-4" />}Test saved choice</Button>
           <span className="text-xs text-slate-500">Saved: {d.providers.find((p) => p.id === d.ai.provider)?.label} · {d.ai.model} · reasoning {d.ai.reasoning}</span>
         </div>
-        {test && <p data-testid="ai-test-result" className={cx("mt-2 rounded-lg p-3 text-sm", test.error ? "bg-rose-50 text-rose-800" : "bg-emerald-50 text-emerald-900")}>{test.error ?? `“${test.answer}” · ${((test.ms ?? 0) / 1000).toFixed(1)}s`}</p>}
-        <div className="mt-4 rounded-xl bg-slate-50 p-3">
+        {test && <p data-testid="ai-test-result" className={cx("mt-2 rounded-lg p-3 text-sm", test.error ? "bg-rose-50 text-rose-800" : "bg-emerald-50 text-emerald-900")}>{test.error ?? `“${test.answer}” · ${((test.ms ?? 0) / 1000).toFixed(1)}s${test.fallback ? ` · ${test.fallback}` : ""}`}</p>}
+        {onDot ? <p className="mt-3 text-xs text-slate-500">No API key required. If the dot computer is unavailable, the dashboard uses Gemini and tells you.</p> : <div className="mt-4 rounded-xl bg-slate-50 p-3">
           <p className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4" />{d.providers.find((p) => p.id === ai.provider)?.label} key</p>
           <p className="mt-1 text-xs text-slate-500" data-testid="key-status">{key?.set ? `Saved (ends in ${key.last4}${key.from === "server" ? ", set on the server" : ""}). Keys are stored encrypted and never shown again.` : "No key yet."}</p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -107,7 +109,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
             <Button disabled={busy !== "" || keyInput.trim().length < 10} onClick={() => saveKey()}>Save key</Button>
             {key?.from === "dashboard" && <Button variant="ghost" disabled={busy !== ""} onClick={() => saveKey(true)}>Remove</Button>}
           </div>
-        </div>
+        </div>}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5" data-testid="profile-settings">

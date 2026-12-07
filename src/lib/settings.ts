@@ -2,10 +2,13 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { sql } from "./db";
 
-export const PROVIDERS = ["gemini", "anthropic", "openai", "opencode"] as const;
+export const API_PROVIDERS = ["gemini", "anthropic", "openai", "opencode"] as const;
+export const PROVIDERS = [...API_PROVIDERS, "dot-antigravity"] as const;
+export type ApiProvider = (typeof API_PROVIDERS)[number];
+export const DOT_MODEL = "default";
 export type Provider = (typeof PROVIDERS)[number];
-export const PROVIDER_LABEL: Record<Provider, string> = { gemini: "Google Gemini", anthropic: "Anthropic Claude", openai: "OpenAI", opencode: "OpenCode Zen" };
-export const ENV_KEY: Record<Provider, string> = { gemini: "GEMINI_API_KEY", anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", opencode: "OPENCODE_API_KEY" };
+export const PROVIDER_LABEL: Record<Provider, string> = { gemini: "Google Gemini", anthropic: "Anthropic Claude", openai: "OpenAI", opencode: "OpenCode Zen", "dot-antigravity": "dot computer · Antigravity" };
+export const ENV_KEY: Record<ApiProvider, string> = { gemini: "GEMINI_API_KEY", anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", opencode: "OPENCODE_API_KEY" };
 export const REASONING = ["off", "low", "medium", "high"] as const;
 export type Reasoning = (typeof REASONING)[number];
 
@@ -26,7 +29,7 @@ export const EMPTY_PROFILE: Profile = {
   why_change: "", extra_notes: "", resume_facts: "",
 };
 export type AIChoice = { provider: Provider; model: string; reasoning: Reasoning };
-export const DEFAULT_AI: AIChoice = { provider: "gemini", model: "gemini-3-flash-preview", reasoning: "low" };
+export const DEFAULT_AI = { provider: "gemini", model: "gemini-3-flash-preview", reasoning: "low" } satisfies AIChoice;
 
 // One query for all settings. Parallel queries through the Supabase pooler can stall (pipelining), so callers read once.
 export async function allSettings(): Promise<Record<string, unknown>> {
@@ -52,21 +55,21 @@ export async function saveAI(a: AIChoice) { await setSetting("ai", a); }
 // ---- provider keys: never sent to the browser; stored encrypted with a key derived from SESSION_SECRET ----
 import { decrypt, encrypt } from "./crypto-box";
 export { decrypt, encrypt };
-type KeyStore = Partial<Record<Provider, { enc: string; last4: string; saved_at: string }>>;
-export async function saveKey(p: Provider, key: string | null) {
+type KeyStore = Partial<Record<ApiProvider, { enc: string; last4: string; saved_at: string }>>;
+export async function saveKey(p: ApiProvider, key: string | null) {
   const store = (await getSetting<KeyStore>("ai_keys")) ?? {};
   if (key) store[p] = { enc: encrypt(key.trim()), last4: key.trim().slice(-4), saved_at: new Date().toISOString() };
   else delete store[p];
   await setSetting("ai_keys", store);
 }
-export async function providerKey(p: Provider): Promise<string | null> {
+export async function providerKey(p: ApiProvider): Promise<string | null> {
   const s = (await getSetting<KeyStore>("ai_keys"))?.[p];
   if (s) { try { return decrypt(s.enc); } catch { return null; } }
   return process.env[ENV_KEY[p]]?.trim() || null;
 }
-export async function keyStatus(all?: Record<string, unknown>): Promise<Record<Provider, { set: boolean; last4: string | null; from: "dashboard" | "server" | null }>> {
+export async function keyStatus(all?: Record<string, unknown>): Promise<Record<ApiProvider, { set: boolean; last4: string | null; from: "dashboard" | "server" | null }>> {
   const store = (await getSetting<KeyStore>("ai_keys", all)) ?? {};
-  return Object.fromEntries(PROVIDERS.map((p) => {
+  return Object.fromEntries(API_PROVIDERS.map((p) => {
     const s = store[p]; const env = process.env[ENV_KEY[p]]?.trim();
     return [p, s ? { set: true, last4: s.last4, from: "dashboard" } : env ? { set: true, last4: env.slice(-4), from: "server" } : { set: false, last4: null, from: null }];
   })) as never;

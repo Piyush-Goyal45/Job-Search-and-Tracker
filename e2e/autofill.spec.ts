@@ -90,3 +90,22 @@ test("A6 answers endpoint validates input before any AI call", async ({ page, re
   expect((await request.post("/api/autofill/answers", { headers: H(t), data: { questions: [] } })).status()).toBe(400);
   expect((await request.post("/api/autofill/answers", { headers: H(t), data: { questions: [{ id: "q", question: "x" }] } })).status()).toBe(400);
 });
+
+test("manual Ask dot returns an answer for the company-interest prompt", async ({ page }) => {
+  test.skip(!process.env.GEMINI_API_KEY, "needs GEMINI_API_KEY");
+  test.setTimeout(90_000);
+  await login(page);
+  const jobs = await (await page.request.get("/api/jobs")).json();
+  const job = jobs.find((item: { company?: string; company_name?: string }) => /bain/i.test(item.company || item.company_name || "")) || jobs[0];
+  const response = await page.request.post("/api/autofill/answers", { data: {
+    manual: true, job_id: job.id, questions: [
+      { id: "interest", question: "What interests you about working for this company?", max_length: 320 },
+    ],
+  } });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const body = await response.json();
+  expect(body.answers).toHaveLength(1);
+  expect(body.answers[0].answer.length).toBeGreaterThan(40);
+  expect(body.answers[0].answer.length).toBeLessThanOrEqual(320);
+  expect(body.answers[0].warning).toBeUndefined();
+});

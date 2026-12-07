@@ -6,7 +6,7 @@ import { Button, cx, inputCls } from "./ui";
 export type ProfileShape = ApplicationProfile & Record<string, unknown>;
 export const EMPTY_PROFILE_PLACEHOLDER: ProfileShape = EMPTY_APPLICATION_PROFILE;
 const ADDR = { line1: "Address line 1", line2: "Address line 2", city: "City", state: "State / province", postal_code: "Postal code", country: "Country" };
-const EDUC = { institution: "School or university", qualification: "Qualification", field: "Field or stream", location: "Location", start_month: "Start month (YYYY-MM)", end_year: "Completion year", grade: "Grade or percentage" };
+const EDUC = { institution: "School or university", qualification: "Qualification", field: "Field or stream", location: "Location", start_month: "Start month (YYYY-MM)", end_year: "Completion year", start_date: "Exact start date", end_date: "Exact completion date", grade: "Grade or percentage" };
 const WORK = { company: "Employer", title: "Role", industry: "Industry", location: "Location", start_month: "Start month (YYYY-MM)", end_month: "End month (YYYY-MM)", current: "I currently work here", summary: "Work summary" };
 
 function Fields<T extends Record<string, string | boolean>>({ value, labels, change, prefix }: {
@@ -14,11 +14,11 @@ function Fields<T extends Record<string, string | boolean>>({ value, labels, cha
 }) {
   return <div className="grid gap-3 sm:grid-cols-2">{(Object.keys(labels) as Array<keyof T>).map((key) => {
     const id = `p-${prefix}-${String(key)}`; const label = labels[key];
-    const v = value[key];
+    const v = value[key] ?? "";
     if (typeof v === "boolean") return <label key={id} className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid={id} checked={v} onChange={(e) => change({ ...value, [key]: e.target.checked })} />{label}</label>;
     return <label key={id} className={cx("text-sm", key === "summary" && "sm:col-span-2")}><span className="mb-1 block text-slate-600">{label}</span>
       {key === "summary" ? <textarea data-testid={id} className={cx(inputCls, "min-h-16")} value={v} onChange={(e) => change({ ...value, [key]: e.target.value })} />
-        : <input data-testid={id} className={inputCls} value={v} onChange={(e) => change({ ...value, [key]: e.target.value })} />}
+        : <input type={key === "start_date" || key === "end_date" ? "date" : "text"} data-testid={id} className={inputCls} value={v} onChange={(e) => change({ ...value, [key]: e.target.value })} />}
     </label>;
   })}</div>;
 }

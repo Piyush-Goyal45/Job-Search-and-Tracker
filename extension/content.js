@@ -8,7 +8,16 @@
   const S = { started: false, items: [], processed: new WeakSet(), setBy: new WeakMap(), observer: null, timer: null, profile: null, jobId: null, frameId: null, busy: false, resume: null, fixedOnly: false };
   globalThis.__dotApply = S;
 
-  const send = (msg) => new Promise((res) => { try { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r); }); } catch { res(null); } });
+  const send = (msg) => new Promise((resolve) => {
+    const finish = (response) => { clearTimeout(timer); resolve(response); };
+    const timer = setTimeout(() => finish({ ok: false, error: "No response from the extension. Try again." }), 70_000);
+    try {
+      chrome.runtime.sendMessage(msg, (response) => {
+        const error = chrome.runtime.lastError;
+        finish(error ? { ok: false, error: "The extension connection was interrupted. Refresh the page and try again." } : response);
+      });
+    } catch { finish({ ok: false, error: "The extension connection was interrupted. Refresh the page and try again." }); }
+  });
   const COLORS = { filled: "#10b981", corrected: "#3b82f6", ai: "#8b5cf6", check: "#f59e0b", failed: "#ef4444", existing: "#94a3b8" };
   function outline(el, status) {
     if (!el?.style) return;
@@ -26,7 +35,7 @@
 
   function report() {
     const rows = S.items.map((it, idx) => ({ idx, label: it.field.label || "(no label)", status: it.ui, value: it.shown ?? (it.value != null ? String(it.value) : ""), note: it.note || "",
-      source: it.source, kind: it.kind, question: it.ui === "ai" || it.source === "ai" }));
+      source: it.source, kind: it.kind, canAsk: C.canAsk(it), working: !!it.asking, draft: it.draft || "" }));
     send({ cmd: "report", rows, url: location.href, title: document.title, platform: C.platform() });
   }
 
@@ -65,9 +74,12 @@
         } else if (it.status === "ok-existing") { it.ui = "existing"; it.shown = it.shown ?? String(it.current ?? ""); }
         else if (it.status === "check") it.ui = "check";
         else if (it.status === "resume") it.ui = "check";
-        else if (it.status === "ai" || it.status === "pending") it.ui = "pending";
+        else if (it.status === "ai" || it.status === "pending") { it.ui = C.canAsk(it) ? "pending" : "check"; if (!C.canAsk(it)) it.note = "This field needs your review."; }
         else it.ui = null;
         if (it.ui) outline(targetEl(it.field), it.ui === "pending" ? "check" : it.ui);
+      }
+      for (const it of S.items) if (!it.ui && C.canAsk(it)) {
+        it.ui = "check"; it.note = "Ask dot for a draft if you need one.";
       }
       S.items = S.items.filter((i) => i.ui);
       report();
@@ -80,26 +92,10 @@
         outline(targetEl(it.field), it.ui);
       }
       report();
-      // 3) written / chosen answers from the AI, one batch
-      for (const it of plan) if (it.status === "ai" && it.field.kind === "combobox" && !it.field.options?.length) it.field.options = await C.peekOptions(it.field.el);
-      const qs = C.questionsFor(plan);
-      if (qs.length) {
-        qs.forEach((q) => { q._item.ui = "pending"; q._item.note = "Writing answer…"; });
-        report();
-        const before = qs.map((q) => fieldState(q._item.field));
-        const r = await send({ cmd: "answers", jobId: S.jobId, url: location.href, questions: qs.map((q) => ({ id: q.id, question: q.question, max_length: q.max_length, options: q.options })) });
-        for (const [index, q] of qs.entries()) {
-          const it = q._item; const a = r?.answers?.find((x) => x.id === q.id);
-          if (!a || !a.answer) { it.ui = "check"; it.note = a?.warning || r?.error || "No answer; please fill it"; outline(targetEl(it.field), "check"); continue; }
-          if (!S.started || !it.field.el.isConnected || !C.visible(it.field.el) || before[index] !== fieldState(it.field)) {
-            it.ui = "check"; it.note = "Field changed while the AI was writing. Existing value kept."; continue;
-          }
-          const shown = await C.apply(it, a.answer);
-          it.value = a.answer; it.shown = shown || a.answer; it.source = "ai";
-          it.ui = shown ? "ai" : "check"; it.note = shown ? (a.warning || r?.fallback || "AI answer: read before submitting") : "Couldn’t place the answer; copy it from here";
-          outline(targetEl(it.field), it.ui);
-        }
-        report();
+      // Keep automatic answers. Send independent batches so a long form cannot exceed the API's batch limit.
+      const ai = plan.filter((item) => item.status === "ai" && C.canAsk(item));
+      for (let offset = 0; S.started && offset < ai.length; offset += 8) {
+        await askFields(ai.slice(offset, offset + 8).filter((item) => !item.askedManually));
       }
     } finally {
       S.busy = false;
@@ -124,18 +120,89 @@
     await processNew();
   }
 
-  function stop() { S.started = false; S.observer?.disconnect(); clearOutlines(); Panel.remove(); }
+  function stop() { S.started = false; focused = null; askMarker?.remove(); S.observer?.disconnect(); clearOutlines(); Panel.remove(); }
 
+  let focused = null;
+  let askMarker = null;
+  function showAskMarker() {
+    if (!focused || !S.started || !C.canAsk(focused) || !C.visible(focused.field.el)) { askMarker?.remove(); return; }
+    const box = targetEl(focused.field).getBoundingClientRect();
+    if (box.bottom < 0 || box.top >= innerHeight || box.right < 0 || box.left >= innerWidth) { askMarker?.remove(); return; }
+    if (!askMarker?.isConnected) {
+      askMarker = document.createElement("div");
+      askMarker.id = "dot-ask-marker";
+      askMarker.style.cssText = "all:initial;position:fixed;z-index:2147483646";
+      const root = askMarker.attachShadow({ mode: "open" });
+      const button = document.createElement("button");
+      button.type = "button";
+      button.style.cssText = "font:600 12px system-ui;padding:5px 9px;background:#4f46e5;color:white;border:0;border-radius:7px;cursor:pointer";
+      button.addEventListener("pointerdown", (event) => event.preventDefault());
+      button.addEventListener("click", () => { if (focused) regen(S.items.indexOf(focused)); });
+      root.appendChild(button); askMarker.button = button;
+      document.documentElement.append(askMarker);
+    }
+    askMarker.button.textContent = focused.asking ? "Asking dot…" : "Ask dot";
+    askMarker.button.disabled = !!focused.asking;
+    askMarker.style.left = `${Math.max(8, Math.min(box.right - 78, innerWidth - 92))}px`;
+    askMarker.style.top = `${Math.max(8, box.bottom + 4 > innerHeight - 28 ? box.top - 26 : box.bottom + 4)}px`;
+  }
+  document.addEventListener("focusin", (event) => {
+    if (event.target === askMarker) return;
+    focused = S.items.find((item) => item.field.el === event.target || item.field.el.contains(event.target));
+    showAskMarker();
+  });
+  window.addEventListener("scroll", showAskMarker, { passive: true, capture: true });
+  window.addEventListener("resize", showAskMarker, { passive: true });
+
+  async function askFields(items, manual = false) {
+    const jobId = S.jobId;
+    const batch = items.filter((it) => !it.asking && C.canAsk(it) && C.visible(it.field.el)).map((it, index) => {
+      const before = fieldState(it.field);
+      it.asking = true; it.ui = "pending"; it.note = "Asking dot…"; it.draft = "";
+      return { it, id: `q${index}`, before };
+    });
+    if (!batch.length) return;
+    report(); showAskMarker();
+    try {
+      for (const { it } of batch) {
+        if (it.field.kind === "combobox" && !it.field.options?.length) it.field.options = await C.peekOptions(it.field.el);
+      }
+      const payload = batch.map(({ it, id }) => C.questionFor(it, id)).filter((q) => q.question.trim().length >= 2);
+      const page = new URL(location.href); page.search = ""; page.hash = "";
+      const reply = payload.length ? await send({ cmd: "answers", jobId, url: page.href, manual, questions: payload }) : null;
+      for (const { it, id, before } of batch) {
+        const answer = reply?.answers?.find((row) => row.id === id);
+        if (!answer?.answer) { it.ui = "check"; it.note = answer?.warning || reply?.error || "No usable answer returned. Click Ask dot to try this question on its own."; }
+        else if (!S.started || S.jobId !== jobId || !C.visible(it.field.el) || before !== fieldState(it.field) ||
+          (manual && before && before !== S.setBy.get(it.field.el))) {
+          it.ui = "check"; it.note = "Existing value kept. Review the draft below."; it.draft = answer.answer;
+        } else {
+          const shown = await C.apply(it, answer.answer);
+          if (shown) {
+            it.shown = shown; it.value = answer.answer; it.source = "ai";
+            S.setBy.set(it.field.el, fieldState(it.field)); it.ui = "ai";
+            it.note = reply?.fallback || "AI answer: read before submitting.";
+          } else {
+            it.ui = "check"; it.note = "Couldn’t place this answer. Copy the draft or try again."; it.draft = answer.answer;
+          }
+        }
+        if (S.started) outline(targetEl(it.field), it.ui);
+      }
+    } catch {
+      for (const { it } of batch) { it.ui = "check"; it.note = "Couldn’t finish this answer. Click Ask dot to retry."; }
+    } finally {
+      for (const { it } of batch) {
+        it.asking = false;
+        if (it.ui === "pending") { it.ui = "check"; it.note = "Couldn’t finish this answer. Click Ask dot to retry."; }
+      }
+      if (S.started) { report(); showAskMarker(); }
+    }
+  }
   async function regen(idx) {
-    const it = S.items[idx]; if (!it) return;
-    const before = fieldState(it.field);
-    it.ui = "pending"; it.note = "Rewriting…"; report();
-    const r = await send({ cmd: "answers", jobId: S.jobId, url: location.href, questions: [{ id: "q", question: C.questionText(it.field), max_length: Number.isInteger(it.field.maxLength) ? Math.min(it.field.maxLength, 20000) : null, options: it.field.options || null }] });
-    const a = r?.answers?.[0];
-    if (!S.started || !it.field.el.isConnected || !C.visible(it.field.el) || before !== fieldState(it.field)) { it.ui = "check"; it.note = "Field changed while the AI was writing. Existing value kept."; }
-    else if (a?.answer) { const shown = await C.apply(it, a.answer); it.value = a.answer; it.shown = shown || a.answer; it.ui = shown ? "ai" : "check"; it.note = a.warning || r?.fallback || "AI answer: read before submitting"; }
-    else { it.ui = "check"; it.note = a?.warning || r?.error || "No answer"; }
-    outline(targetEl(it.field), it.ui); report();
+    const it = S.items[idx];
+    if (!S.started || !it || it.asking || !C.canAsk(it)) return;
+    it.askedManually = true;
+    await askFields([it], true);
   }
   async function setValue(idx, value) {
     const it = S.items[idx]; if (!it) return;
@@ -143,7 +210,8 @@
     it.note = shown ? "Edited in the panel" : "Couldn’t set this field"; outline(targetEl(it.field), it.ui); report();
   }
   function jump(idx) {
-    const el = targetEl(S.items[idx]?.field); if (!el) return;
+    const field = S.items[idx]?.field; if (!field) return;
+    const el = targetEl(field); if (!el) return;
     el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus?.({ preventScroll: true });
     const o = el.style.boxShadow; el.style.boxShadow = "0 0 0 6px rgba(99,102,241,.35)"; setTimeout(() => { el.style.boxShadow = o; }, 1400);
   }
@@ -218,9 +286,9 @@
       const list = this.root.querySelector(".list"); const keepOpen = new Set([...list.querySelectorAll("details[open]")].map((d) => d.dataset.k));
       list.innerHTML = all.sort((a, b) => order[a.status] - order[b.status]).map((r) => {
         const k = `${r.frameId}:${r.idx}`;
-        const edit = (r.status === "ai" || r.status === "check" || r.status === "failed") ? `<details data-k="${k}" ${keepOpen.has(k) ? "open" : ""}><summary>Edit</summary><textarea>${esc(r.value)}</textarea><button data-a="set">Use this</button>${r.question ? '<button data-a="regen">Rewrite with AI</button>' : ""}</details>` : "";
+        const edit = (r.status === "ai" || r.status === "check" || r.status === "failed") ? `<details data-k="${k}" ${keepOpen.has(k) ? "open" : ""}><summary>Edit</summary><textarea>${esc(r.draft || r.value)}</textarea><button data-a="set">Use this</button></details>` : "";
         return `<div class="row ${r.status}" data-f="${r.frameId}" data-i="${r.idx}"><div class="lab" title="Show on page">${esc(r.label)}</div>
-          <div class="val">${esc(r.value).slice(0, 400) || "<i>empty</i>"}</div>${r.note ? `<div class="note">${esc(r.note)}</div>` : ""}${edit}</div>`;
+          <div class="val">${esc(r.draft || r.value) || "<i>empty</i>"}</div>${r.note ? `<div class="note" aria-live="polite">${esc(r.note)}</div>` : ""}${r.canAsk ? `<button class="ask" data-a="regen" ${r.working ? "disabled" : ""}>${r.working ? "Asking dot…" : "Ask dot"}</button>` : ""}${edit}</div>`;
       }).join("") || "<p class='none'>No form fields found here yet. Open the application form, then press Re-scan &amp; fill.</p>";
       list.querySelectorAll(".row").forEach((row) => {
         const frameId = Number(row.dataset.f), idx = Number(row.dataset.i);
@@ -246,6 +314,7 @@
   .row.filled{border-color:#10b981}.row.corrected{border-color:#3b82f6}.row.ai{border-color:#8b5cf6;background:#faf5ff}.row.check,.row.pending{border-color:#f59e0b;background:#fffbeb}.row.failed{border-color:#ef4444;background:#fef2f2}
   .lab{font-weight:600;cursor:pointer}.lab:hover{text-decoration:underline}.val{color:#334155;white-space:pre-wrap;word-break:break-word;max-height:120px;overflow:auto}.note{color:#64748b;font-size:11px;margin-top:2px}
   details summary{cursor:pointer;color:#4f46e5;font-size:12px}details textarea{width:100%;box-sizing:border-box;min-height:90px;margin:4px 0;font:inherit;border:1px solid #cbd5e1;border-radius:6px;padding:4px}
+  button.ask{color:#4338ca;margin:5px 0 2px}button.ask:disabled{opacity:.6}
   button{font:inherit;border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:5px 8px;cursor:pointer;margin-right:4px}button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
   footer{display:flex;gap:4px;padding:8px 12px;border-top:1px solid #f1f5f9}footer button{flex:1;margin:0}.foot{margin:0;padding:0 12px 8px;color:#64748b;font-size:11px}`;
 })();

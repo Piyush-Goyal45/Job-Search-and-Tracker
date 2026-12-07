@@ -116,7 +116,7 @@ test("value formatting: phone, CTC in rupees vs lakhs, notice days, experience, 
   const in30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   expect(v).toEqual({ phoneWithCode: "9876543210", phoneAlone: "+91 9876543210", phone10: "9876543210", phoneMax10: "9876543210", ctcLpa: "0", ectcLpa: "6", ectcLacs: "6",
     ectcInr: "600000", ectcNum: "600000", ectcText: "₹6,00,000 per annum (6 LPA)", noticeDays: "30", noticeText: "30 days", expYears: "1", expMonths: "12", expText: "1 years",
-    cityLoc: "Ludhiana, Punjab", city: "Ludhiana", state: "Punjab", gradDate: "2026-06-01", startDate: in30, cgpa: "7.8", pct: undefined, sponsor: "No", authIndia: "Yes", authUS: "No",
+    cityLoc: "Ludhiana, Punjab", city: "Ludhiana", state: "Punjab", gradDate: undefined, startDate: in30, cgpa: "7.8", pct: undefined, sponsor: "No", authIndia: "Yes", authUS: "No",
     portfolioOther: undefined, portfolio: "https://github.com/Vishalsharma21803", hear: "Naukri" });
 });
 

@@ -6,9 +6,10 @@ const month = z.string().trim().regex(/^(?:\d{4}-(?:0[1-9]|1[0-2]))?$/);
 export const addressSchema = z.object({
   line1: text, line2: text, city: text, state: text, postal_code: text, country: text,
 });
+const exactDate = z.union([z.literal(""), z.iso.date()]);
 export const educationSchema = z.object({
   institution: text, qualification: text, field: text, location: text,
-  start_month: month, end_year: year, grade: text,
+  start_month: month, end_year: year, start_date: exactDate.optional(), end_date: exactDate.optional(), grade: text,
 });
 export const employmentSchema = z.object({
   company: text, title: text, industry: text, location: text,
@@ -28,7 +29,7 @@ export const applicationProfileSchema = z.object({
 });
 export type ApplicationProfile = z.infer<typeof applicationProfileSchema>;
 export const EMPTY_ADDRESS = { line1: "", line2: "", city: "", state: "", postal_code: "", country: "" };
-export const EMPTY_EDUCATION = { institution: "", qualification: "", field: "", location: "", start_month: "", end_year: "", grade: "" };
+export const EMPTY_EDUCATION = { institution: "", qualification: "", field: "", location: "", start_month: "", end_year: "", start_date: "", end_date: "", grade: "" };
 export const EMPTY_EMPLOYMENT = { company: "", title: "", industry: "", location: "", start_month: "", end_month: "", current: false, summary: "" };
 export const EMPTY_APPLICATION_PROFILE: ApplicationProfile = {
   honorific: "", unlabeled_address: "current", skill_aliases: [],

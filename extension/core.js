@@ -262,7 +262,17 @@
     if (question && blocked && !(k === "city" && /where .*(based|located|live|work(ing)? from)|current (city|location)/.test(lab)) && !(k === "country" && /country of residence|which country/.test(lab))) return null;
     return k;
   }
-  const isQuestionLike = (f) => f.kind === "textarea" || f.kind === "contenteditable" || /\?$/.test(f.label) || f.label.split(" ").length >= 6;
+  const motivation = /^(?:why\b|what (?:interests|motivates|excites|attracts)\b)|\b(?:motivation|interest in (?:this|the|our)|cover letter|message to (?:the )?hiring (?:team|manager))\b/i;
+  const isQuestionLike = (f) => f.kind === "textarea" || f.kind === "contenteditable" || /\?$/.test(f.label) || f.label.split(" ").length >= 6 || motivation.test(f.label || "");
+  // Keep private facts and protected controls deterministic, even on an explicit request.
+  function canAsk(item) {
+    const f = item.field;
+    if (["file", "password", "date", "checkbox", "multiselect"].includes(f.kind) || f.el?.type === "password") return false;
+    if (/\b(captcha|verification|otp|password|one time|consent|agree|acknowledge|privacy policy)\b/i.test(`${f.label} ${f.name}`)) return false;
+    if (!f.label || f.label.trim().length < 3 || item.source === "profile" || item.source === "resume") return false;
+    if (item.kind && item.source !== "ai") return false;
+    return item.status === "ai" || isQuestionLike(f) || f.required;
+  }
 
   // ---------------- profile values ----------------
   function num(s) { const m = String(s ?? "").replace(/,/g, "").match(/\d+(\.\d+)?/); return m ? Number(m[0]) : null; }
@@ -304,7 +314,7 @@
       case "college": return p.college;
       case "degree": return p.degree;
       case "major": return /computer science/i.test(p.degree) ? "Computer Science and Engineering" : undefined;
-      case "grad_year": return f?.kind === "date" ? `${p.graduation_year}-06-01` : p.graduation_year;
+      case "grad_year": return f?.kind === "date" ? p.education_history?.find((r) => r.end_year === p.graduation_year && orgMatches(r.institution, p.college))?.end_date : p.graduation_year;
       case "cgpa": return /percent/.test(label) ? undefined : (String(p.cgpa).split("/")[0] || undefined);
       case "notice": return numericField ? String(noticeDays(p)) : p.notice_period;
       case "start_date": return f?.kind === "date" ? addDays(noticeDays(p)) : p.earliest_joining;
@@ -468,6 +478,8 @@
     return null;
   }
   const aliases = [
+    ["c++", "cpp", "c plus plus", "c plusplus", "c++ (dsa)", "c++ problem solving", "c++ for dsa"],
+    ["c", "c programming", "c programming language", "ansi c", "c language", "c (fundamentals)"],
     ["react", "reactjs", "react.js", "react js"],
     ["node", "nodejs", "node.js", "node js"],
     ["express", "expressjs", "express.js", "express js"],
@@ -802,6 +814,8 @@
           const kind = kinds.get(f), key = historyKey(f, kind, section);
           let value = key && row.record?.[key];
           const dateLabel = norm(f.label);
+          if (education && f.kind === "date" && key === "start_month") value = row.record?.start_date;
+          if (education && f.kind === "date" && key === "end_year") value = row.record?.end_date;
           const datePart = /\bmonth\b/.test(dateLabel) ? "month" : /\byear\b/.test(dateLabel) ? "year" : "";
           if (typeof value === "string" && /^(start|end)_month$/.test(key) && /^\d{4}-\d{2}$/.test(value)) {
             if (datePart === "year") value = value.slice(0, 4);
@@ -983,17 +997,21 @@
       return false;
     } catch { return false; }
   }
-  /** Questions for the AI: one entry per field that needs a written or chosen answer. */
   function questionText(field) {
     const hint = field.hint || "";
     return hint && /char(?:acter)?s?\b/i.test(hint) && !field.label.includes(hint)
       ? `${field.label} (${hint})`.slice(0, 2000) : field.label;
   }
 
+  /** Questions for the AI. Don't split an option string into an ambiguous truncated choice. */
+  function questionFor(item, id) {
+    const f = item.field;
+    return { id, question: questionText(f).slice(0, 2000),
+      max_length: Number.isInteger(f.maxLength) ? Math.min(f.maxLength, 20000) : null,
+      options: f.options?.length ? [...new Set(f.options.filter((o) => typeof o === "string" && o.length <= 300))].slice(0, 60) : null };
+  }
   function questionsFor(items) {
-    return items.filter((i) => i.status === "ai").map((i, n) => ({ id: `q${n}`, question: questionText(i.field),
-      max_length: Number.isInteger(i.field.maxLength) ? Math.min(i.field.maxLength, 20000) : null,
-      options: i.field.options?.length ? i.field.options.slice(0, 60) : null, _item: i }));
+    return items.filter((i) => i.status === "ai" && canAsk(i)).map((i, n) => ({ ...questionFor(i, `q${n}`), _item: i }));
   }
   /** Form structure for "Capture for dot": labels, types, options, our classification. Never values. */
   function capture(fields) {
@@ -1010,5 +1028,5 @@
     } catch { return ""; }
   }
 
-  globalThis.DotCore = { norm, clean, dedupe, platform, formRoot, labelFor, scan, classify, valueFor, matchOption, phoneParts, plan, apply, questionsFor, questionText, capture, setFile, peekOptions, sleep, visible, textOf };
+  globalThis.DotCore = { norm, clean, dedupe, platform, formRoot, labelFor, scan, classify, valueFor, matchOption, phoneParts, plan, apply, questionsFor, questionFor, canAsk, questionText, capture, setFile, peekOptions, sleep, visible, textOf };
 })();

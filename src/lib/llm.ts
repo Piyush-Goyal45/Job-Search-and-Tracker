@@ -1,5 +1,5 @@
 // One small client for the four providers. Server-only: keys come from settings.providerKey().
-import { DOT_MODEL, providerKey, type ApiProvider, type Provider, type Reasoning } from "./settings";
+import { DOT_MODELS, isDot, providerKey, type ApiProvider, type Provider, type Reasoning } from "./settings";
 
 const T = 45_000;
 async function call(url: string, init: RequestInit, signal = AbortSignal.timeout(T)) {
@@ -20,7 +20,7 @@ async function need(p: ApiProvider) {
 }
 
 export async function listModels(p: Provider): Promise<string[]> {
-  if (p === "dot-antigravity") return [DOT_MODEL];
+  if (isDot(p)) return DOT_MODELS[p];
   const k = await need(p);
   if (p === "gemini") {
     const r = await call("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": k } });

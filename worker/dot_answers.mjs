@@ -1,5 +1,5 @@
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { runAntigravity } from "./agy.mjs";
+import { answerWith, ENGINES, CLAUDE_MODELS, RUNNERS } from "./engines.mjs";
 import { setTimeout as wait } from "node:timers/promises";
 import postgres from "postgres";
 
@@ -24,10 +24,14 @@ function seal(value) {
 }
 
 async function main() {
-  if (process.argv.includes("--smoke")) {
-    const response = await runAntigravity({ system: "Return JSON only, no tools.", task: 'Say {"ok":true}.', reasoning: "low" }, 20_000);
-    if (!/"ok"\s*:\s*true/.test(response)) throw new Error("Unexpected smoke response");
-    console.log("Antigravity smoke passed");
+  const smoke = process.argv.find((a) => a.startsWith("--smoke"));
+  if (smoke) {
+    // --smoke checks Claude; --smoke=codex or --smoke=antigravity checks another engine. No database needed.
+    const engine = smoke.split("=")[1] || "claude";
+    if (!ENGINES.includes(engine)) throw new Error("Unknown engine");
+    const text = await RUNNERS[engine]({ system: "Return JSON only.", task: 'Reply with exactly {"ok":true}', reasoning: "low", model: "haiku" }, 40_000);
+    if (!/"ok"\s*:\s*true/.test(text)) throw new Error("Unexpected smoke response");
+    console.log(`${engine} smoke passed`);
     return;
   }
   const schema = process.env.DOT_QUEUE_SCHEMA;
@@ -57,8 +61,10 @@ async function main() {
         if (task.id !== row.id || typeof task.system !== "string" || typeof task.task !== "string" ||
             task.system.length + task.task.length > 150_000 ||
             !["off", "low", "medium", "high"].includes(task.reasoning)) throw new Error("Invalid batch");
-        const response = await runAntigravity(task, Math.min(21_000, Number(row.remaining) - 300));
-        await db`update ${queue} set state='done', payload='', result=${seal({id: row.id, text: response})}
+        task.engine = ENGINES.includes(task.engine) ? task.engine : "antigravity"; // rows from older dashboards had no engine
+        if (task.model !== undefined && !CLAUDE_MODELS.includes(task.model) && task.model !== "default") throw new Error("Invalid model");
+        const { text, engine } = await answerWith(task, Math.min(34_000, Number(row.remaining) - 1_500));
+        await db`update ${queue} set state='done', payload='', result=${seal({id: row.id, text, engine})}
           where id=${row.id} and expires_at > now()`;
       } catch {
         await db`update ${queue} set state='failed', payload='' where id=${row.id}`;
@@ -73,4 +79,4 @@ async function main() {
   }
   await db.end();
 }
-main().catch(() => { console.error("dot worker could not start or smoke check failed"); process.exitCode = 1; });
+main().catch((e) => { console.error("dot worker could not start or smoke check failed:", e?.message ?? e); process.exitCode = 1; });

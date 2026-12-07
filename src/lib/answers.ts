@@ -1,7 +1,7 @@
 // Writes application answers as Vishal, from his saved profile + master-resume facts + the job description.
 import { sql } from "./db";
 import { complete } from "./llm";
-import { DEFAULT_AI, allSettings, getAI, getProfile, type Profile } from "./settings";
+import { GEMINI_FALLBACKS, PROVIDER_LABEL, allSettings, getAI, getProfile, isDot, providerKey, type Profile, type Provider } from "./settings";
 import { completeOnDot } from "./dot-queue";
 import { answerLimit } from "./answer-limits";
 
@@ -53,33 +53,53 @@ QUESTIONS (JSON):
 ${JSON.stringify(questions.map((q) => ({ id: q.id, question: q.question, max_characters: limits.get(q.id), options: q.options?.length ? q.options : undefined })))}
 ${extra}`;
   const budget = 500 + questions.length * 450;
-  let provider = ai.provider;
+  const started = Date.now();
+  const left = () => 55_000 - (Date.now() - started);
+  let provider: string = ai.provider;
   let model = ai.model;
   let fallback: string | undefined;
-  const requestBudget = AbortSignal.timeout(50_000);
   const parse = (raw: string) => {
     const m = raw.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error("The AI did not return answers. Try again or pick another model in Settings.");
+    if (!m) throw new Error("The AI did not return answers.");
     const parsed: unknown = JSON.parse(m[0]);
     const entries = (parsed as { answers?: unknown })?.answers;
     if (!Array.isArray(entries)) throw new Error("The AI returned an invalid answer batch.");
-    return new Map(entries.flatMap((a) =>
+    const map = new Map(entries.flatMap((a) =>
       a && typeof a.id === "string" && typeof a.answer === "string" ? [[a.id, a.answer.trim()] as const] : []));
+    if (!map.size) throw new Error("The AI returned no answers.");
+    return map;
   };
-  const ask = async (extra = "") => {
-    if (provider !== "dot-antigravity") {
-      return parse(await complete(provider, model, fallback ? DEFAULT_AI.reasoning : ai.reasoning, system, task(extra), budget, requestBudget));
-    }
+  const label = (p: string) => PROVIDER_LABEL[p as Provider] ?? p;
+  // Chosen AI first; then Gemini models in order. Never more than one attempt per option.
+  const ask = async (extra = "", allowFallback = true) => {
+    const errors: string[] = [];
+    const chosen = provider;
     try {
-      const result = parse(await completeOnDot(system, task(extra), ai.reasoning));
-      if (!result.size) throw new Error("Empty answer batch");
-      return result;
-    } catch {
-      provider = DEFAULT_AI.provider;
-      model = DEFAULT_AI.model;
-      fallback = "dot computer didn’t return usable answers. Gemini was used instead.";
-      return parse(await complete(DEFAULT_AI.provider, model, DEFAULT_AI.reasoning, system, task(extra), budget, requestBudget));
+      if (isDot(provider)) {
+        const r = await completeOnDot(provider, model, system, task(extra), ai.reasoning, left() - 10_000);
+        const answers = parse(r.text);
+        if (r.provider !== provider) {
+          fallback = `${label(r.provider)} answered because ${label(provider)} was unavailable.`;
+          provider = r.provider; model = r.provider === "dot-claude" ? model : "default";
+        }
+        return answers;
+      }
+      return parse(await complete(provider as never, model, ai.reasoning, system, task(extra), budget, AbortSignal.timeout(Math.max(5_000, left() - 8_000))));
+    } catch (e) { errors.push(`${label(chosen)}: ${e instanceof Error ? e.message : "failed"}`); }
+    if (allowFallback && await providerKey("gemini")) {
+      for (const gm of GEMINI_FALLBACKS) {
+        if (chosen === "gemini" && gm === model) continue;
+        if (left() < 6_000) break;
+        try {
+          const answers = parse(await complete("gemini", gm, "low", system, task(extra), budget, AbortSignal.timeout(Math.min(15_000, left() - 2_000))));
+          fallback = `${label(chosen)} was unavailable, so Gemini (${gm}) wrote this.`;
+          provider = "gemini"; model = gm;
+          return answers;
+        } catch (e) { errors.push(`Gemini ${gm}: ${e instanceof Error ? e.message : "failed"}`); }
+      }
     }
+    console.error("answer generation failed", errors.join(" | "));
+    throw new Error(`Every AI option is busy right now, so no answer was written. Try Ask dot again in a minute. (${errors.map((x) => x.slice(0, 90)).join("; ")})`);
   };
   const check = (q: Question, input: string): Answer => {
     if (!input) return { id: q.id, answer: "", warning: "No answer returned. Please review this field." };
@@ -94,14 +114,10 @@ ${extra}`;
   const got = await ask();
   let answers = questions.map((q) => check(q, got.get(q.id) ?? ""));
   const bad = answers.filter((a) => a.warning);
-  // Give API-only choices one bounded-length rewrite. A dot batch and its fallback run at most once each.
-  if (bad.length && (options?.retrySingle || (ai.provider !== "dot-antigravity" && answers.some((a) => got.has(a.id) && a.warning)))) {
+  // One bounded rewrite with whichever AI answered, when time allows.
+  if (bad.length && left() > 25_000 && (options?.retrySingle || answers.some((a) => got.has(a.id) && a.warning))) {
     try {
-      if (provider === "dot-antigravity") {
-        provider = DEFAULT_AI.provider; model = DEFAULT_AI.model;
-        fallback = "The first draft could not be used. Gemini retried this question.";
-      }
-      const fix = await ask(`Rewrite the following invalid answers. Return only these IDs. Return one answer per requested ID, even if your first response omitted it. Keep each response natural, truthful and within its stated limit: ${JSON.stringify(bad.map(({ id, warning }) => ({ id, warning })))}`);
+      const fix = await ask(`Rewrite the following invalid answers. Return only these IDs. Return one answer per requested ID, even if your first response omitted it. Keep each response natural, truthful and within its stated limit: ${JSON.stringify(bad.map(({ id, warning }) => ({ id, warning })))}`, false);
       answers = questions.map((q, i) => bad.includes(answers[i]) && fix.has(q.id) ? check(q, fix.get(q.id)!) : answers[i]);
     } catch { /* retain valid answers and leave invalid fields for review */ }
   }

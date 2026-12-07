@@ -263,6 +263,8 @@ test("application profile edits survive reload and reach the extension without r
   await page.getByRole("button", { name: "Add education" }).click();
   await page.getByTestId("p-education-0-institution").fill("Example College");
   await page.getByTestId("p-education-0-qualification").fill("B.Tech");
+  await page.getByTestId("p-education-0-start_date").fill("2022-08-11");
+  await page.getByTestId("p-education-0-end_date").fill("2026-06-14");
   await page.getByText("Skills, industries and specializations", { exact: true }).click();
   await page.getByTestId("p-skills").fill("React\nTypeScript\nReact");
   await page.getByTestId("profile-save").click();
@@ -276,6 +278,8 @@ test("application profile edits survive reload and reach the extension without r
   expect(profile.current_address.city).toBe("");
   expect(profile.permanent_address.postal_code).toBe("123456");
   expect(profile.education_history[0].institution).toBe("Example College");
+  expect(profile.education_history[0].start_date).toBe("2022-08-11");
+  expect(profile.education_history[0].end_date).toBe("2026-06-14");
   expect(profile.skills).toEqual(["React", "TypeScript"]);
   expect(profile.honorific).toBe("Mr.");
   expect(profile.unlabeled_address).toBe("permanent");

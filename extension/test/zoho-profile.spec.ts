@@ -193,3 +193,18 @@ test("fills exact labeled month and year selectors for the current role", async 
   }, profile);
   expect(result).toEqual(["Current Employer","Engineer I","Jan","2026","",true]);
 });
+
+test("education fills exact saved dates and aliases keep C separate from C++", async ({ page }) => {
+  const result = await page.evaluate(async (p) => {
+    const C = (globalThis as unknown as { DotCore: { scan: () => unknown[]; plan: (f: unknown[], p: unknown) => Array<{ status: string }>; apply: (i: unknown) => Promise<unknown> } }).DotCore;
+    document.body.innerHTML = '<form><fieldset data-education-row><legend>University education</legend><label>University<input></label><label>Start Date<input type="date" id="date-start"></label><label>Graduation Date<input type="date" id="date-end"></label></fieldset><label>Technical skills<select id="skills" multiple><option>C</option><option>CPP</option><option>C++</option><option>HTML</option><option>HTML5</option><option>C#</option></select></label></form>';
+    const education = { ...p.education_history[0], start_date: "2022-08-11", end_date: "2026-06-14" };
+    for (const item of C.plan(C.scan(), { ...p, education_history: [education], skills: ["C", "C++", "HTML5"] })) if (item.status === "fill") await C.apply(item);
+    return {
+      start: document.querySelector<HTMLInputElement>("#date-start")?.value,
+      end: document.querySelector<HTMLInputElement>("#date-end")?.value,
+      skills: [...document.querySelector<HTMLSelectElement>("#skills")!.selectedOptions].map((o) => o.text),
+    };
+  }, profile);
+  expect(result).toEqual({ start: "2022-08-11", end: "2026-06-14", skills: ["C", "CPP", "HTML"] });
+});

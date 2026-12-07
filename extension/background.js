@@ -51,7 +51,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         case "session": { const s = await getS(tabId); return reply({ ok: true, profile: await profile(msg.fresh === true), jobId: s.jobId || null, matches: s.matches || [], confident: Boolean(s.confident) }); }
         case "setJob": { await setS(tabId, { jobId: msg.jobId, confident: false }); await chrome.tabs.sendMessage(tabId, { cmd: "job", jobId: msg.jobId }); return reply({ ok: true }); }
         case "search": { const m = await json(`/api/autofill/match?q=${encodeURIComponent(msg.q)}`); const s = await getS(tabId); const keep = (s.matches || []).filter((x) => x.id === s.jobId); await setS(tabId, { matches: [...keep, ...m.matches.filter((x) => x.id !== s.jobId)] }); return reply({ ok: true, matches: [...keep, ...m.matches.filter((x) => x.id !== s.jobId)] }); }
-        case "answers": { const j = await json("/api/autofill/answers", { method: "POST", body: JSON.stringify({ job_id: msg.jobId || null, page_url: msg.url, questions: msg.questions }) }); return reply(j); }
+        case "answers": { const j = await json("/api/autofill/answers", { method: "POST", body: JSON.stringify({ job_id: msg.jobId || null, page_url: msg.url, manual: msg.manual === true, questions: msg.questions }) }); return reply(j); }
         case "resume": {
           const r = await api(`/api/autofill/resume${msg.jobId ? `?job_id=${msg.jobId}` : ""}`);
           if (!r.ok) return reply({ ok: false });

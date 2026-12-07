@@ -32,6 +32,7 @@ function stub({ profile, pdf }: { profile: unknown; pdf: string }) {
       case "answers":
         T.__questions.push(...msg.questions);
         if (T.__answerGate) await T.__answerGate;
+        if (typeof T.__answerOverride === "function") return T.__answerOverride(msg);
         return { answers: msg.questions.map((q: any) => ({ id: q.id, answer: fake(q) })) };
       case "resume": return { ok: true, base64: T.__pdf, filename: "vishal_sharma_sifars.pdf", label: "Tailored for Sifars Labs", source: "job" };
       case "report": T.__rows[fid] = msg.rows; await deliver(T, { cmd: "rows", frameId: fid, rows: msg.rows }); return { ok: true };

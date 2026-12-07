@@ -22,6 +22,7 @@ Company Records → **Settings → Your details → Application autofill profile
 2. Click the dot icon or press **Alt+Shift+F**.
 3. The panel shows every field: green = filled from your profile, blue = corrected (the site pre-filled something wrong), purple = AI answer (read it), yellow = for you, red = couldn't fill.
    Edit any value in the panel, or **Rewrite with AI**. Click a label to jump to the field.
+   If an AI answer stays blank, click **Ask dot** on that row or beside the focused field. The button asks for that question only. Check the status below the field, and use Edit to review or copy a draft if dot could not place it.
 4. If the job wasn't matched automatically, search for it in the panel and pick it (answers and the tailored resume then use it).
 5. Submit yourself, then **Mark applied** (sets the stage and applied date in the dashboard).
 6. Multi-page flows (LinkedIn, Indeed, Workday, Naukri questions) continue on the next page/question until you close the panel (✕).

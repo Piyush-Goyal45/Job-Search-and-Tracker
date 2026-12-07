@@ -92,7 +92,7 @@ test("A6 answers endpoint validates input before any AI call", async ({ page, re
 });
 
 test("manual Ask dot returns an answer for the company-interest prompt", async ({ page }) => {
-  test.skip(!process.env.GEMINI_API_KEY, "needs GEMINI_API_KEY");
+  test.skip(!process.env.GEMINI_API_KEY && process.env.DOT_LIVE_TEST !== "1", "needs the dot worker (DOT_LIVE_TEST=1) or GEMINI_API_KEY");
   test.setTimeout(90_000);
   await login(page);
   const jobs = await (await page.request.get("/api/jobs")).json();

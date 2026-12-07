@@ -168,7 +168,8 @@ test("W9 settings: profile, AI choice, keys masked, extension token guards the a
   await login(page);
   await page.goto("/settings");
   await expect(page.getByTestId("ai-settings")).toBeVisible();
-  await expect(page.getByTestId("ai-provider").locator("option")).toHaveCount(5);
+  await expect(page.getByTestId("ai-provider").locator("option")).toHaveCount(7);
+  await expect(page.getByTestId("ai-provider").locator("option").first()).toHaveText("dot computer · Claude");
   const notice = `${30 + (Date.now() % 50)} days`;
   await page.getByTestId("p-notice_period").fill(notice);
   await page.getByTestId("profile-save").click();
@@ -234,7 +235,7 @@ test("W10 Do Not Claim check and key encryption", async () => {
 });
 
 test("W11 a job's Answers tab writes and saves an answer with the configured AI", async ({ page }) => {
-  test.skip(!process.env.GEMINI_API_KEY, "needs GEMINI_API_KEY");
+  test.skip(!process.env.GEMINI_API_KEY && process.env.DOT_LIVE_TEST !== "1", "needs the dot worker (DOT_LIVE_TEST=1) or GEMINI_API_KEY");
   test.setTimeout(120_000);
   await login(page);
   await page.goto("/");

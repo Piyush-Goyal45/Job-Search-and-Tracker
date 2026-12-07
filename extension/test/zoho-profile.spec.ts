@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import path from "node:path";
+import { startExtension } from "./harness";
 
 const profile = {
   full_name: "Test Candidate", city: "Current City, Current State",
@@ -94,4 +95,101 @@ test("ambiguous existing title reserves its employer and leaves unidentified dat
   expect(decisions).toEqual([
     ["ok-existing", null], ["ok-existing", null], ["fill", "Previous Employer"], ["check", null], ["check", null],
   ]);
+});
+
+test("fills verified aliases from the entire skill catalogue, including after old cutoffs", async ({ page }) => {
+  const selected = await page.evaluate(async () => {
+    const C = (globalThis as unknown as { DotCore: { scan: () => unknown[]; plan: (f: unknown[], p: unknown) => Array<{ status: string }>; apply: (i: unknown) => Promise<unknown> } }).DotCore;
+    const skills = Array.from({ length: 30 }, (_, i) => `Verified Skill ${i}`);
+    document.body.innerHTML = `<form><div>Skills set</div><lyte-dropdown lt-prop-type="multisearch">
+    <div role="combobox" aria-controls="Skills_set" tabindex="0" style="min-height:20px"></div></lyte-dropdown>
+    <lyte-drop-box role="listbox" id="Skills_set" hidden>${skills.slice(12).map((s) => `<lyte-drop-item role="option" style="display:block">${s}</lyte-drop-item>`).join("")}
+    <lyte-drop-item role="option" style="display:block">React JS</lyte-drop-item><lyte-drop-item role="option" style="display:block">Mongo DB</lyte-drop-item></lyte-drop-box></form>`;
+    const combo = document.querySelector("[role=combobox]")!;
+    const menu = document.getElementById("Skills_set")!;
+    combo.addEventListener("click", () => { menu.hidden = false; });
+    menu.addEventListener("click", (e) => {
+      const option = e.target as HTMLElement;
+      const chip = document.createElement("span");
+      chip.dataset.selectedTag = option.textContent!; chip.textContent = option.textContent;
+      combo.appendChild(chip); option.hidden = true;
+    });
+    for (let round = 0; round < 2; round++) {
+      for (const item of C.plan(C.scan(), { skills: [...skills, "React", "MongoDB"], skill_aliases: ["MongoDB | Mongo DB"] })) {
+        if (item.status === "fill") await C.apply(item);
+      }
+    }
+    return [...combo.querySelectorAll("[data-selected-tag]")].map((chip) => chip.textContent);
+  });
+  expect(selected).toHaveLength(20);
+  expect(selected).toContain("Verified Skill 29");
+  expect(selected).toContain("Mongo DB");
+  expect(new Set(selected).size).toBe(selected.length);
+});
+
+test("uses Mr, scopes address consistently and fills native select and separate checkbox names", async ({ page }) => {
+  const result = await page.evaluate(async (p) => {
+    const C = (globalThis as unknown as { DotCore: { scan: () => unknown[]; plan: (f: unknown[], p: unknown) => Array<{ status: string }>; apply: (i: unknown) => Promise<unknown> } }).DotCore;
+    document.body.innerHTML = `<form>
+        <label>Salutation<select id="salute"><option value="">Select</option><option>Mr</option><option>Ms</option></select></label>
+        <fieldset><legend>Address information</legend><label>Street<input id="street" autocomplete="address-line1"></label><label>City<input id="city" autocomplete="address-level2"></label><label>Postal code<input id="postal" autocomplete="postal-code"></label></fieldset>
+        <fieldset><legend>Current address</legend><label>City<input id="current" autocomplete="address-level2"></label></fieldset>
+        <label>Technical skills<select multiple id="tech"><option>ReactJS</option><option>NodeJS</option><option>Unverified</option></select></label>
+        <fieldset><legend>Key skills</legend><label><input id="ts" name="skill_typescript" type="checkbox">TypeScript</label><label><input id="html" name="skill_html" type="checkbox">HTML</label><label><input id="not" name="skill_unknown" type="checkbox">Unverified</label></fieldset>
+      </form>`;
+    for (const item of C.plan(C.scan(), { ...p, honorific: "Mr.", unlabeled_address: "permanent" })) if (item.status === "fill" || item.status === "correct") await C.apply(item);
+    return {
+      salutation: (document.getElementById("salute") as HTMLSelectElement).value,
+      address: ["street","city","postal","current"].map((id) => (document.getElementById(id) as HTMLInputElement).value),
+      nativeSkills: Array.from((document.getElementById("tech") as HTMLSelectElement).selectedOptions).map((o) => o.text),
+      checks: ["ts","html","not"].map((id) => (document.getElementById(id) as HTMLInputElement).checked),
+    };
+  }, profile);
+  expect(result).toEqual({ salutation: "Mr", address: ["Home Locality", "Home City", "123456", "Current City"], nativeSkills: ["ReactJS", "NodeJS"], checks: [true, true, false] });
+});
+
+test("class X is added after class XII and an existing NPTEL import is flagged", async ({ page }) => {
+  const result = await page.evaluate(async (p) => {
+    const C = (globalThis as unknown as { DotCore: { scan: () => unknown[]; plan: (f: unknown[], p: unknown) => Array<{ status: string; note?: string }>; apply: (i: unknown) => Promise<unknown> } }).DotCore;
+    document.body.innerHTML = `<form>
+      ${[["Example University","B.Tech"],["Example School","Class XII"],["NPTEL","Cloud Computing"],["",""]].map(([school, degree], i) => `
+        <div><label>Institute / School<input name="460790000000204149_${i}" value="${school}"></label><label>Degree<input name="460790000000204153_${i}" value="${degree}"></label></div>`).join("")}
+      </form>`;
+    const plan = C.plan(C.scan(), p);
+    for (const item of plan) if (item.status === "fill") await C.apply(item);
+    return { degrees: Array.from(document.querySelectorAll<HTMLInputElement>('input[name^="460790000000204153"]')).map((el) => el.value), flagged: plan.some((i) => i.status === "check" && i.note?.includes("NPTEL")) };
+  }, profile);
+  expect(result).toEqual({ degrees: ["B.Tech", "Class XII", "Cloud Computing", "Class X (CBSE)"], flagged: true });
+});
+
+test("a new education row does not reuse a school already filled in the same form", async ({ page }) => {
+  await page.evaluate(() => {
+    document.body.innerHTML = '<form><div data-education-row><label>Institute / School<input id="existing"></label><label>Degree<input></label></div></form>';
+  });
+  await startExtension(page);
+  await expect(page.locator("#existing")).not.toHaveValue("");
+  await page.evaluate(() => {
+    const row = document.createElement("div");
+    row.dataset.educationRow = "new";
+    row.innerHTML = '<label>Institute / School<input id="added"></label><label>Degree<input></label>';
+    document.querySelector("form")!.appendChild(row);
+  });
+  await expect.poll(async () => page.evaluate(() => {
+    const state = (window as unknown as { __dotApply: { processed: WeakSet<Element> } }).__dotApply;
+    return state.processed.has(document.querySelector("#added")!);
+  })).toBe(true);
+  await expect(page.locator("#added")).toHaveValue("");
+});
+
+test("fills exact labeled month and year selectors for the current role", async ({ page }) => {
+  const result = await page.evaluate(async (p) => {
+    const C = (globalThis as unknown as { DotCore: { scan: () => unknown[]; plan: (f: unknown[], p: unknown) => Array<{ status: string }>; apply: (i: unknown) => Promise<unknown> } }).DotCore;
+    document.body.innerHTML = '<form><fieldset data-employment-row><legend>Work history</legend><label>Company<input id="employer"></label><label>Occupation / Title<input id="role"></label><label>From Month<select id="month"><option value="">Select</option><option>Jan</option><option>Feb</option></select></label><label>From Year<select id="year"><option value="">Select</option><option>2025</option><option>2026</option></select></label><label>To Year<select id="to"><option value="">Select</option><option>2026</option></select></label><label>I currently work here<input type="checkbox" id="current"></label></fieldset></form>';
+    const current = { ...p.employment_history[0], start_month: "2026-01" };
+    for (const item of C.plan(C.scan(), { ...p, employment_history: [current] })) if (item.status === "fill") await C.apply(item);
+    return [document.querySelector<HTMLInputElement>("#employer")?.value, document.querySelector<HTMLInputElement>("#role")?.value,
+      document.querySelector<HTMLSelectElement>("#month")?.value, document.querySelector<HTMLSelectElement>("#year")?.value,
+      document.querySelector<HTMLSelectElement>("#to")?.value, document.querySelector<HTMLInputElement>("#current")?.checked];
+  }, profile);
+  expect(result).toEqual(["Current Employer","Engineer I","Jan","2026","",true]);
 });

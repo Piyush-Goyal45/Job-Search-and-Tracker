@@ -70,7 +70,7 @@
     const drawer = el.closest?.("[class*='chatbot_Drawer']"); if (!drawer) return "";
     const msgs = [...drawer.querySelectorAll(".botMsg, [class*='botItem'] [class*='msg']")]; return msgs.length ? textOf(msgs[msgs.length - 1]) : "";
   }
-  function labelFor(el, doc = document) {
+  function labelFor(el, doc = document, individualChoice = false) {
     const tries = [];
     const chat = chatQuestion(el); if (chat) return clean(chat).slice(0, 400);
     const rn = el.getRootNode?.(); if (rn && rn !== doc && rn.getElementById) doc = rn;   // inputs inside open shadow roots
@@ -78,7 +78,7 @@
     if (el.id) { try { const l = doc.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (l) tries.push(textOf(l)); } catch { /* bad id */ } }
     const wrap = el.closest("label"); if (wrap) tries.push(textOf(wrap).replace(textOf(el), ""));
     if (el.getAttribute("aria-label")) tries.push(el.getAttribute("aria-label"));
-    const fs = el.closest("fieldset"); if (fs && (el.type === "radio" || el.type === "checkbox")) { const lg = fs.querySelector("legend"); if (lg) tries.unshift(textOf(lg)); }
+    const fs = el.closest("fieldset"); if (!individualChoice && fs && (el.type === "radio" || el.type === "checkbox")) { const lg = fs.querySelector("legend"); if (lg) tries.unshift(textOf(lg)); }
     const auto = el.getAttribute("data-automation-id") || el.closest("[data-automation-id]")?.getAttribute("data-automation-id");
     const first = tries.map(clean).find((t) => t && t.length > 1 && !/^(select|choose|please select|--)/i.test(t));
     if (first) return first.slice(0, 400);
@@ -117,6 +117,19 @@
       if (el.disabled || el.readOnly && type !== "file" && el.getAttribute("role") !== "combobox") continue;
       if (/search|captcha|g-recaptcha|newsletter|coupon/i.test(`${el.name} ${el.id} ${el.className}`) && !/location/i.test(el.name)) continue;
       if (!visible(el)) continue;
+      const groupContainer = type === "checkbox" ? el.closest("fieldset,[role=group]") : null;
+      const groupName = groupContainer ? clean(byIds(groupContainer.getAttribute("aria-labelledby") || "", doc) ||
+        groupContainer.getAttribute("aria-label") || textOf(groupContainer.querySelector(":scope > legend"))) : "";
+      const explicitSkillCheckboxes = /^(?:(?:key|technical|primary|core|professional|relevant|additional) )?skills?(?:[ -]?sets?)?$|^tech(?:nology)? stack$/i.test(groupName);
+      if (explicitSkillCheckboxes) {
+        if (!radios.has(groupContainer)) {
+          const group = [...groupContainer.querySelectorAll('input[type=checkbox]')].filter((g) => !g.disabled && visible(g));
+          const f = { el: group[0], group, kind: "checkgroup", label: groupName, name: "", required: group.some((g) => g.required),
+            options: group.map((g) => labelFor(g, doc, true) || g.value) };
+          radios.set(groupContainer, f); out.push(f);
+        }
+        continue;
+      }
       if (type === "radio" || type === "checkbox" && el.name && root.querySelectorAll(`input[type=checkbox][name="${CSS.escape(el.name)}"]`).length > 1) {
         const key = (el.name || labelFor(el, doc)) + "|" + type;
         if (!radios.has(key)) {
@@ -157,6 +170,7 @@
     ["resume", /\b(resume|cv|curriculum vitae)\b(?!.*(link|url))/],
     ["cover_letter_file", /cover ?letter/],
     ["exp_date", /\b(start|end|from|to) ?(date)? ?(month|year)\b|\b(month|year) (started|ended|of (joining|leaving))/],
+    ["honorific", /^(salutation|honorific|name prefix|title prefix|courtesy title)$/],
     ["preferred_name", /preferred (first )?name|nick ?name|name you('d| would)? (prefer|like)|prefer(red)? to be (called|addressed)/],
     ["first_name", /\b(first|given|fore) ?name\b|\bfname\b|legalname.*first|first_name|firstname/],
     ["last_name", /\b(last|family|sur) ?name\b|\blname\b|surname|legalname.*last|last_name|lastname/],
@@ -180,7 +194,7 @@
     ["verify_cc", /captcha|type (?:the )?(?:below )?image text|characters? (?:shown|in the image)|verification image/],
     ["specializations", /^(?:(?:current )?(?:it|tech(?:nical)?) |current )speciali[sz]ations?$/],
     ["industries", /^(?:(?:current|previous|preferred|target) )?industr(?:y|ies)(?: (?:type|sector|experience|segment|worked in))?$/],
-    ["skills", /^(?:(?:key|technical|primary|core) )?skills?(?:[ -]?sets?)?$|^tech stack$/],
+    ["skills", /^(?:(?:key|technical|primary|core|professional|relevant|additional) )?skills?(?:[ -]?sets?)?$|^tech(?:nology)? stack$/],
     ["pincode", /pin ?code|postal|zip|post ?code/],
     ["country", /\bcountry\b|nationality/],
     ["state", /\bstate\b|province|region/],
@@ -208,7 +222,7 @@
   ];
   // Kinds that make sense for a list of choices (radio, select, custom dropdown). Anything else on a choice widget goes to the AI.
   const CHOICE_KINDS = new Set(["email", "phone_code", "country", "state", "city", "college", "degree", "major", "grad_year", "cgpa", "notice", "start_date", "current_ctc", "expected_ctc",
-    "total_exp", "phone_type", "relocate", "work_auth", "sponsorship", "onsite_ok", "gender", "pronouns", "disability", "veteran", "race", "hear_about", "currently_employed", "languages", "exp_date", "consent", "skills", "specializations", "industries", "current_title", "current_company", "pincode", "address"]);
+    "total_exp", "phone_type", "relocate", "work_auth", "sponsorship", "onsite_ok", "gender", "pronouns", "disability", "veteran", "race", "hear_about", "currently_employed", "languages", "exp_date", "consent", "skills", "specializations", "industries", "current_title", "current_company", "pincode", "address", "honorific"]);
   // Long questions ("Are you subject to agreements with your current employer?") must not get a bare profile value like a company name.
   const NOT_FOR_QUESTIONS = new Set(["first_name", "last_name", "middle_name", "current_company", "current_title", "address", "pincode", "dob", "state", "college", "degree", "major", "twitter", "city", "country", "phone", "phone_code"]);
   const CHOICE = (k) => k === "radio" || k === "select" || k === "combobox" || k === "checkgroup" || k === "multiselect";
@@ -217,11 +231,13 @@
     const ac = f.autocomplete || "";
     if (f.el?.ownerDocument?.location && platform(f.el.ownerDocument.location) === "zoho") {
       const attrs = `${f.name || ""} ${f.el.getAttribute("aria-controls") || ""}`;
+      if (/^salutation$/i.test(attrs.trim())) return "honorific";
       if (/063502\b/.test(attrs)) return "city";
       if (/063504\b/.test(attrs)) return "state";
       if (/063506\b|^\s*Country\s*$/i.test(attrs)) return "country";
       if (/169001\b/.test(attrs)) return "pincode";
     }
+    if (ac === "honorific-prefix") return "honorific";
     if (/\b(?:address-line[12]|street-address)\b/.test(ac)) return "address";
     if (/\bpostal-code\b/.test(ac)) return "pincode";
     if (/\baddress-level1\b/.test(ac)) return "state";
@@ -268,6 +284,7 @@
     const label = norm(f?.label || "");
     const numericField = f && (f.kind === "number" || /\b(in )?(years|yrs|days|lpa|lakhs?|lacs?|inr|rs|numbers? only|numeric)\b/.test(label) || f.el?.inputMode === "numeric");
     switch (kind) {
+      case "honorific": return p.honorific;
       case "first_name": return first;
       case "last_name": return rest.join(" ") || "";
       case "middle_name": return "";
@@ -327,6 +344,14 @@
     if (!options?.length || want == null || want === "") return -1;
     const w = norm(want); const opts = options.map(norm);
     let i = opts.indexOf(w); if (i >= 0) return i;
+    if (kind === "exp_date") {
+      const months = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+      const index = months.indexOf(w);
+      if (index >= 0) return opts.findIndex((o) => o === w.slice(0, 3) || o === w.slice(0, 3) + ".");
+      if (/^\d{1,2}$/.test(w)) return opts.findIndex((o) => /^\d{1,2}$/.test(o) && Number(o) === Number(w));
+      return -1;
+    }
+    if (kind === "honorific") return opts.findIndex((o) => o.replace(/\./g, "") === w.replace(/\./g, ""));
     if (kind === "relocate" && w === "yes") { i = opts.findIndex((o) => /^yes/.test(o) && /relocat/.test(o) && !/assist/.test(o)); if (i >= 0) return i; }
     const syn = Object.entries(SYN).find(([k, v]) => k === w || v.includes(w));
     if (syn) {
@@ -455,9 +480,22 @@
     ["rest api", "rest apis", "restful api", "restful apis"],
     ["aws ec2", "amazon ec2", "ec2"], ["ci cd", "ci/cd"],
   ];
-  function tagKey(s) {
-    const key = norm(s).replace(/\s+[×✕✖x]$/i, "");
-    return aliases.find((group) => group.some((a) => norm(a) === key))?.[0] || key;
+  const tagToken = (s) => norm(String(s ?? "").replace(/\s*[×✕✖]\s*$/, "")).replace(/[.]/g, "").replace(/ & /g, " and ");
+  function tagMatcher(config) {
+    const byAlias = new Map();
+    // All entries are plain literal names. No remotely supplied scripts, regexes or selectors.
+    for (const group of aliases) {
+      const key = tagToken(group[0]);
+      group.forEach((a) => byAlias.set(tagToken(a), key));
+    }
+    for (const line of Array.isArray(config) ? config.slice(0, 100) : []) {
+      if (typeof line !== "string" || line.length > 240) continue;
+      const tokens = line.split("|").map(tagToken).filter(Boolean);
+      if (tokens.length < 2) continue;
+      const key = byAlias.get(tokens[0]) || tokens[0];
+      for (const token of tokens) if (!byAlias.has(token)) byAlias.set(token, key);
+    }
+    return (s) => { const key = tagToken(s); return byAlias.get(key) || key; };
   }
   function comboContainer(el) {
     return el.closest("lyte-dropdown,lyte-multiselect,lyte-tag,[data-multiselect],[aria-multiselectable=true],.select__control") || el.closest("[role=combobox]") || el;
@@ -476,7 +514,7 @@
     const { roots } = comboScope(el);
     return [...new Set(roots.flatMap((r) => [...r.querySelectorAll("lyte-drop-item,[role=option],.select__option")]))].filter(visible);
   }
-  function selectedTags(el) {
+  function selectedTags(el, keyOf) {
     const { widget } = comboScope(el);
     const chips = widget.querySelectorAll("lyte-drop-button ul.lyteMultipleSelect > li:not(.lyteMultiselectInput),lyte-drop-button .lyteDropdownLabel,lyte-tag-item,.lyteDropdownSelected,.lyteMultiSelectLabel,.lyteTagLabel,[data-selected-tag],.select__multi-value__label");
     const values = [...chips].map((c) => clean(c.getAttribute("data-selected-tag") || textOf(c)).replace(/\s*[×✕✖]$/, "").trim()).filter(Boolean);
@@ -484,23 +522,24 @@
     for (const option of widget.matches("lyte-dropdown,lyte-multiselect,lyte-tag") ? [] : tagOptions(el)) {
       if (option.getAttribute("aria-selected") === "true" || option.classList.contains("lyteDropdownSelection")) values.push(textOf(option));
     }
-    return [...new Map(values.map((text) => [tagKey(text), text])).values()];
+    return [...new Map(values.map((text) => [keyOf(text), text])).values()];
   }
-  async function addListValues(f, desired, kind) {
-    const cleanList = [...new Map(desired.map((text) => [tagKey(text), text])).values()].filter(Boolean);
+  async function addListValues(f, desired, kind, configuredAliases) {
+    const keyOf = tagMatcher(kind === "skills" ? configuredAliases : []);
+    const cleanList = [...new Map(desired.map((text) => [keyOf(text), text])).values()].filter(Boolean);
     const opts = f.kind === "select" || f.kind === "multiselect" ? [...f.el.options].map((o) => ({ el: o, text: o.text, selected: o.selected }))
       : f.kind === "radio" || f.kind === "checkgroup" ? f.group.map((el, i) => ({ el, text: f.options[i], selected: el.checked })) : null;
     if (opts) {
       const multi = f.kind === "multiselect" || f.kind === "checkgroup";
       if (!multi && opts.some((o) => o.selected && !PH_RX.test(o.text) && o.el.value !== "")) return opts.find((o) => o.selected).text;
-      const selectedKeys = new Set(opts.filter((o) => o.selected).map((o) => tagKey(o.text)));
+      const selectedKeys = new Set(opts.filter((o) => o.selected && !PH_RX.test(o.text) && o.el.value !== "").map((o) => keyOf(o.text)));
       const maxAttr = f.el.getAttribute("data-max-selections");
       const max = maxAttr && /^\d+$/.test(maxAttr) ? Number(maxAttr) : Infinity;
       for (const want of cleanList) {
-        const key = tagKey(want);
+        const key = keyOf(want);
         if (selectedKeys.size >= max) break;
         if (selectedKeys.has(key)) continue;
-        const hit = opts.find((o) => tagKey(o.text) === key && !o.el.disabled);
+        const hit = opts.find((o) => keyOf(o.text) === key && !o.el.disabled);
         if (!hit) continue;
         if (f.kind === "radio" || f.kind === "checkgroup") {
           if (!await setCheckbox(hit.el, true)) break;
@@ -518,43 +557,49 @@
     const { widget } = comboScope(el);
     const openButton = widget.querySelector("lyte-drop-button") || widget.querySelector("[role=combobox][aria-controls],[aria-haspopup=listbox]") || el;
     const input = el.tagName === "INPUT" ? el : [...widget.querySelectorAll("input:not([type=hidden])")].find(visible);
-    const old = selectedTags(el);
-    const choices = new Map(old.map((text) => [tagKey(text), text]));
+    const old = selectedTags(el, keyOf);
+    const choices = new Map(old.map((text) => [keyOf(text), text]));
     const declaredMulti = widget.matches("lyte-multiselect,lyte-tag,[aria-multiselectable=true],[data-multiselect],[lt-prop-type=multiple],[lt-prop-type=multisearch]") ||
       /multiple|multiselect/.test(String(widget.className).toLowerCase()) ||
       widget.querySelector("[aria-multiselectable=true]") || old.length > 0;
-    if (kind !== "skills" && old.length) return old.join(", ");
-    if (kind === "skills" && !declaredMulti && !/zohorecruit\./i.test(el.ownerDocument.location.hostname)) {
-      // Don't treat a generic combo as multi-select solely because its label says skills.
-      return false;
-    }
+    if (!declaredMulti && old.length) return old.join(", ");
     const maxAttr = widget.getAttribute("data-max-selections") || widget.getAttribute("lt-prop-max-count");
-    const max = maxAttr && /^\d+$/.test(maxAttr) ? Number(maxAttr) : 12;
-    let misses = 0;
-    for (const want of cleanList.slice(0, 24)) {
-      if (choices.size >= max || misses >= 8 || !visible(el)) break;
-      const key = tagKey(want);
-      if (choices.has(key)) continue;
-      if (!tagOptions(el).length) { realClick(openButton); await sleep(110); }
-      let hit = tagOptions(el).find((o) => tagKey(textOf(o)) === key);
-      if (!hit && input && visible(input) && !input.disabled && !input.readOnly) {
-        const before = input.value;
-        if (before) break; // preserve text that wasn't entered by this operation
-        nativeSet(input, want); fire(input, "input", "keyup"); await sleep(150);
-        hit = tagOptions(el).find((o) => tagKey(textOf(o)) === key);
-        if (!hit && input.value === want) { nativeSet(input, ""); fire(input, "input", "keyup"); }
+    const max = maxAttr && /^\d+$/.test(maxAttr) ? Number(maxAttr) : Infinity;
+    const wanted = new Map(cleanList.map((text) => [keyOf(text), text]));
+    const search = (value) => { nativeSet(input, value); fire(input, "input"); input.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: value.at(-1) || "Backspace" })); };
+    const open = async () => { if (!tagOptions(el).length) { realClick(openButton); await sleep(110); } };
+    await open();
+    // Zoho's multisearch widget renders its catalogue in the open menu. Scan it once for all exact equivalents.
+    const initialOptions = tagOptions(el);
+    const fullMenu = widget.matches("lyte-dropdown[lt-prop-type=multisearch]") && initialOptions.length >= 20;
+    const offered = new Set(initialOptions.map((option) => keyOf(textOf(option))));
+    for (const [key, want] of wanted) {
+      if (choices.size >= max || !visible(el)) break;
+      if (choices.has(key) || (fullMenu && !offered.has(key))) continue;
+      await open();
+      let hit = tagOptions(el).find((o) => keyOf(textOf(o)) === key && o.getAttribute("aria-disabled") !== "true");
+      let typed = "";
+      if (!hit && !fullMenu && input && visible(input) && !input.disabled && !input.readOnly) {
+        if (input.value) break; // never overwrite a person's search
+        typed = want;
+        search(typed); await sleep(200);
+        hit = tagOptions(el).find((o) => keyOf(textOf(o)) === key && o.getAttribute("aria-disabled") !== "true");
       }
-      if (!hit) { misses++; continue; }
-      realClick(hit); await sleep(120);
-      const selected = selectedTags(el);
-      if (!selected.some((x) => tagKey(x) === key)) {
-        // Stop on an unverified selection (for example a widget limit). Don't click other options.
-        if (input && input.value === want) { nativeSet(input, ""); fire(input, "input", "keyup"); }
-        break;
+      if (!hit) {
+        if (typed && input.value === typed) { search(""); await sleep(65); }
+        continue;
       }
-      selected.forEach((text) => choices.set(tagKey(text), text));
-      if (input && input.value === want) { nativeSet(input, ""); fire(input, "input", "keyup"); }
-      if (kind !== "skills") break;
+      realClick(hit); await sleep(110);
+      const selected = selectedTags(el, keyOf);
+      if (typed && input.value === typed) search("");
+      if (!declaredMulti) {
+        const val = selected.find((value) => keyOf(value) === key) ||
+          (keyOf(input?.value || "") === key && (!typed || input?.value !== typed) ? input.value : "");
+        return val || false;
+      }
+      // A rejected addition may be the site's cap. Do not report or retry selections that don't become chips.
+      if (!selected.some((x) => keyOf(x) === key)) break;
+      selected.forEach((text) => choices.set(keyOf(text), text));
     }
     (input || el).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
     return [...choices.values()].join(", ") || false;
@@ -564,7 +609,8 @@
   async function setCombo(el, want, kind) {
     const isButton = el.tagName === "BUTTON";
     const before = el.value;
-    realClick(el);
+    const lyteButton = el.closest("lyte-dropdown")?.querySelector("lyte-drop-button");
+    realClick(lyteButton || el);
     let got = await pickFrom(el, want, kind, 6);
     if (got == null && !isButton) {
       const typed = /^(yes|no)$/i.test(String(want)) || kind === "race" || kind === "veteran" || kind === "disability" ? "" : String(want).split(",")[0];
@@ -640,8 +686,8 @@
   const LIST_FIELDS = new Set(["skills", "specializations", "industries"]);
   function inferredLevel(text) {
     const t = norm(text);
-    if (/\b(class|grade|standard) (xii|12|12th)\b|higher secondary|senior secondary|intermediate|\b12th\b/.test(t)) return "higher-secondary";
-    if (/\b(class|grade|standard) (x|10|10th)\b|\b10th\b|matriculation|\bsecondary school\b/.test(t)) return "secondary";
+    if (/\b(class|grade|standard) (xii|12|12th)\b|higher secondary|senior secondary|intermediate|\bhsc\b|\b12th\b/.test(t)) return "higher-secondary";
+    if (/\b(class|grade|standard) (x|10|10th)\b|\b10th\b|matriculation|\bssc\b|\bsecondary school\b/.test(t)) return "secondary";
     if (/b[. ]?tech|bachelor|undergraduate|\bdegree program\b|university|college/.test(t)) return "university";
     return "";
   }
@@ -667,17 +713,17 @@
     return section ? { section, key: el, desc } : null;
   }
   function historyKey(f, kind, section) {
-    const label = norm(f.label);
+    const label = norm(f.kind === "checkbox" && f.el ? labelFor(f.el, f.el.ownerDocument, true) : f.label);
     if (section === "education") {
       if (/currently pursuing/.test(label)) return "current";
-      if (/start month|from month|^from$|^start date$/.test(label)) return "start_month";
+      if (/start (?:month|year)|from (?:month|year)|^from$|^start date$/.test(label)) return "start_month";
       if (/^end year$|end date|^to$/.test(label)) return "end_year";
       return EDUC_FIELDS.has(kind) ? ({ college: "institution", degree: "qualification", major: "field", grad_year: "end_year", cgpa: "grade" })[kind] : undefined;
     }
     if (/^summary$|(?:role|job) (description|responsibilities)/.test(label)) return "summary";
     if (/i currently work here|current position/.test(label)) return "current";
-    if (/start month|from month|^from$|^start date$/.test(label)) return "start_month";
-    if (/end month|to month|^to$|^end date$/.test(label)) return "end_month";
+    if (/start (?:month|year)|from (?:month|year)|^from$|^start date$/.test(label)) return "start_month";
+    if (/end (?:month|year)|to (?:month|year)|^to$|^end date$/.test(label)) return "end_month";
     return WORK_FIELDS.has(kind) ? ({ current_company: "company", current_title: "title", industries: "industry", city: "location" })[kind] : undefined;
   }
   const orgNorm = (value) => norm(value).replace(/\./g, "").replace(/\b(private|pvt|limited|ltd|inc|llc)\b/g, "").replace(/\s+/g, " ").trim();
@@ -705,11 +751,13 @@
       const seen = new Set();
       const records = (source?.length ? source : [fallback]).filter((r) => {
         const key = `${orgNorm(r[org])}|${norm(r[title])}|${r.start_month || ""}|${r.end_year || r.end_month || ""}`;
+        if (education && /\bnptel\b/i.test(`${r.institution || ""} ${r.qualification || ""}`)) return false;
         if (!r[org] || seen.has(key)) return false;
         seen.add(key);
         return true;
       });
       const used = new Set();
+      const deferred = [];
       for (const row of rowsOfType) {
         row.prefill = {};
         for (const f of row.fields) {
@@ -718,15 +766,27 @@
         }
         const anchor = row.prefill[org], role = row.prefill[title];
         row.level = education ? inferredLevel(`${row.desc || ""} ${role || ""}`) : "";
-        if (!anchor && !role && !row.prefill.current) continue;
+        if (!anchor && !role && !row.prefill.current && !row.prefill.end_year) continue;
+        if (education && /\bnptel\b/i.test(`${anchor || ""} ${role || ""}`)) {
+          row.blocked = true; row.certification = true; continue;
+        }
         const candidates = records.filter((r) =>
           (!anchor || orgMatches(anchor, r[org])) &&
           (!row.prefill.current || (!education && r.current)) &&
+          (!education || !/^\d{4}$/.test(String(row.prefill.end_year || "")) || String(row.prefill.end_year) === r.end_year) &&
           (!role || norm(role) === norm(r[title]) || (education && row.level && inferredLevel(r[title]) === row.level)));
-        if (candidates.length === 1 && !used.has(candidates[0])) { row.record = candidates[0]; used.add(row.record); }
+        deferred.push({ row, candidates, anchor });
+      }
+      // Reserve the rows with explicit degree, year or employer evidence before ambiguous matches.
+      for (const { row, candidates } of deferred.filter(({ candidates }) => candidates.length === 1)) {
+        if (!used.has(candidates[0])) { row.record = candidates[0]; used.add(row.record); }
+        else row.blocked = true;
+      }
+      for (const { row, candidates, anchor } of deferred.filter(({ candidates }) => candidates.length !== 1)) {
+        const remaining = candidates.filter((record) => !used.has(record));
+        if (remaining.length === 1) { row.record = remaining[0]; used.add(row.record); }
         else {
           row.blocked = true;
-          // Reserve possible records for an unresolved prefill rather than duplicating them in a blank row.
           const reserved = candidates.length ? candidates : anchor ? records.filter((r) => orgMatches(anchor, r[org])) : [];
           reserved.forEach((r) => used.add(r));
         }
@@ -740,12 +800,22 @@
         }
         for (const f of row.fields) {
           const kind = kinds.get(f), key = historyKey(f, kind, section);
-          const value = key && row.record?.[key];
-          // Inexact month/year selectors ("To") don't tell us whether they take months or years.
+          let value = key && row.record?.[key];
+          const dateLabel = norm(f.label);
+          const datePart = /\bmonth\b/.test(dateLabel) ? "month" : /\byear\b/.test(dateLabel) ? "year" : "";
+          if (typeof value === "string" && /^(start|end)_month$/.test(key) && /^\d{4}-\d{2}$/.test(value)) {
+            if (datePart === "year") value = value.slice(0, 4);
+            if (datePart === "month") {
+              const month = Number(value.slice(5, 7));
+              const monthName = new Date(Date.UTC(2000, month - 1, 1)).toLocaleString("en", { month: "long", timeZone: "UTC" });
+              value = f.options?.some((o) => /^\d{1,2}$/.test(o)) ? String(month) : monthName;
+            }
+          }
+          // Generic "To" combo boxes still require review because they may take a month, year or full date.
           const usable = value !== undefined && value !== "" && (typeof value !== "boolean" || value) &&
-            (!/month|year/.test(key) || !CHOICE(f.kind)) &&
+            (!/month|year/.test(key) || !CHOICE(f.kind) || Boolean(datePart) || kind === "grad_year") &&
             !(f.kind === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(String(value)));
-          result.set(f, { usable, value, note: row.blocked ? "Check this history row. The prefilled details are ambiguous or duplicated." : row.record ? "No verified value for this field" : "No unused profile entry for this row" });
+          result.set(f, { usable, value, date: /month|year/.test(key), note: row.certification ? "Check: NPTEL is a certification. If the site imported it here, remove that row or add an education row." : row.blocked ? "Check this history row. The prefilled details are ambiguous or duplicated." : row.record ? "No verified value for this field" : "No unused profile entry for this row" });
         }
       }
     }
@@ -753,14 +823,21 @@
   }
   function addressScope(f) {
     const scope = f.el?.closest("[data-address-type],fieldset,[role=group]");
-    const desc = norm([f.label, f.name, scope?.getAttribute("data-address-type"), scope?.getAttribute("aria-label"), textOf(scope?.querySelector(":scope > legend"))].join(" "));
+    const role = f.el?.closest("lyte-dropdown");
+    const desc = norm([f.label, f.name, role?.getAttribute("data-address-type"), scope?.getAttribute("data-address-type"), scope?.getAttribute("aria-label"), textOf(scope?.querySelector(":scope > legend"))].join(" "));
     if (/permanent|home address|homeaddress/.test(desc)) return "permanent_address";
     if (/current|present|mailing|residential|correspondence/.test(desc)) return "current_address";
     return "";
   }
   function addressValue(f, kind, profile) {
     const scope = addressScope(f);
-    const place = profile[scope || "current_address"] || {};
+    const addrAttrs = `${f.name || ""} ${f.autocomplete || ""} ${f.el?.getAttribute("aria-controls") || ""}`;
+    const addressGroup = f.el?.closest("[data-address-type],fieldset,[role=group]");
+    const groupName = norm(`${addressGroup?.getAttribute("aria-label") || ""} ${textOf(addressGroup?.querySelector(":scope > legend"))}`);
+    const genericAddress = /\baddress\b/.test(groupName) || kind === "address" || kind === "pincode" || /06350[246]\b|169001\b|address-level|street-address|postal-code/.test(addrAttrs)
+      || Boolean(f.el?.closest("[data-address-type],fieldset,[role=group]")?.querySelector('input[autocomplete^="address-"],input[autocomplete="postal-code"]'));
+    const selected = scope || (genericAddress && profile.unlabeled_address === "permanent" ? "permanent_address" : "current_address");
+    const place = profile[selected] || {};
     const label = norm(`${f.label} ${f.autocomplete || ""}`);
     if (kind === "address") {
       if (/line ?2|address2|address line2/.test(label)) return place.line2;
@@ -771,7 +848,7 @@
     if (scope || place[kind]) {
       if (place[kind]) return place[kind];
       // The legacy city is only a current-location fallback, never a home address.
-      if (scope === "permanent_address") return undefined;
+      if (selected === "permanent_address") return undefined;
     }
     return valueFor(kind, profile, f);
   }
@@ -799,14 +876,14 @@
       }
       if (history.has(f)) {
         const decision = history.get(f);
-        if (current) { it.status = "ok-existing"; it.note = decision.note.startsWith("Check") ? decision.note : "Kept the existing history value"; }
-        else if (decision.usable) { it.status = "fill"; it.source = "profile"; it.value = decision.value; }
+        if (current) { it.status = decision.note.startsWith("Check: NPTEL") ? "check" : "ok-existing"; it.note = decision.note.startsWith("Check") ? decision.note : "Kept the existing history value"; }
+        else if (decision.usable) { it.status = "fill"; it.source = "profile"; it.value = decision.value; if (decision.date) it.kind = "exp_date"; }
         else { it.status = "check"; it.note = decision.note; }
         items.push(it); continue;
       }
       if (LIST_FIELDS.has(kind) && f.kind !== "textarea" && (CHOICE(f.kind) || f.kind === "multiselect")) {
         const want = listValues(kind, f, profile);
-        if (want.length) { it.status = "fill"; it.source = "profile"; it.value = want; }
+        if (want.length) { it.status = "fill"; it.source = "profile"; it.value = want; it.aliases = profile.skill_aliases; }
         else { it.status = "check"; it.note = "No verified entries in Settings"; }
         items.push(it); continue;
       }
@@ -829,7 +906,7 @@
       if (kind === "cover_letter_file" || kind === "file_other") { it.status = "check"; it.note = "Optional upload left for you"; items.push(it); continue; }
       if (kind === "exp_date") { it.status = "check"; it.note = "Work-history date: fill from your resume"; items.push(it); continue; }
       if (kind === "twitter") { it.status = "skip"; items.push(it); continue; }
-      if (kind === "dob" || kind === "referred_by") { it.status = "check"; it.note = "Not in your profile"; items.push(it); continue; }
+      if (kind === "dob" || kind === "referred_by" || (kind === "honorific" && !profile.honorific)) { it.status = "check"; it.note = "Not in your profile"; items.push(it); continue; }
       if (kind === "expected_ctc" && profile.expected_ctc_only_when_asked === false) { /* still fill when a field explicitly asks */ }
       const v = ADDR_FIELDS.has(kind) ? addressValue(f, kind, profile)
         : kind ? valueFor(kind, profile, f, { ...ctx, hasPhoneCode }) : undefined;
@@ -871,7 +948,7 @@
   async function apply(it, value = it.value) {
     const f = it.field; const k = it.kind;
     try {
-      if (Array.isArray(value) && LIST_FIELDS.has(k)) return await addListValues(f, value, k);
+      if (Array.isArray(value) && LIST_FIELDS.has(k)) return await addListValues(f, value, k, it.aliases);
       if (f.kind === "select") return await setSelect(f.el, f.options, value, k);
       if (f.kind === "radio") return await clickChoice(f.group, f.options, value, k);
       if (f.kind === "checkgroup") { const ok = await clickChoice(f.group, f.options, value, k); return ok; }

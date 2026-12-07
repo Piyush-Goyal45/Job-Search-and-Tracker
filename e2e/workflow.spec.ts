@@ -252,6 +252,10 @@ test("W14 phone screen: no page is wider than the phone, stats strip on Home and
 test("application profile edits survive reload and reach the extension without resume facts", async ({ page }) => {
   await login(page);
   await page.goto("/settings");
+  await page.getByTestId("p-honorific").selectOption("Mr.");
+  await page.getByTestId("p-unlabeled_address").selectOption("permanent");
+  await page.getByText("Extension management · skill aliases", { exact: true }).click();
+  await page.getByTestId("p-skill_aliases").fill("React | ReactJS | React.js");
   await page.getByText("Permanent / home address", { exact: true }).click();
   await page.getByTestId("p-permanent_address-city").fill("Example Home City");
   await page.getByTestId("p-permanent_address-postal_code").fill("123456");
@@ -273,5 +277,8 @@ test("application profile edits survive reload and reach the extension without r
   expect(profile.permanent_address.postal_code).toBe("123456");
   expect(profile.education_history[0].institution).toBe("Example College");
   expect(profile.skills).toEqual(["React", "TypeScript"]);
+  expect(profile.honorific).toBe("Mr.");
+  expect(profile.unlabeled_address).toBe("permanent");
+  expect(profile.skill_aliases).toEqual(["React | ReactJS | React.js"]);
   expect(profile.resume_facts).toBeUndefined();
 });

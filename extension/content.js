@@ -112,7 +112,7 @@
   }
 
   async function start(opts = {}) {
-    const init = await send({ cmd: "session" });
+    const init = await send({ cmd: "session", fresh: true });
     if (!init?.ok) { if (isTop) Panel.error(init?.error || "Open the extension options and add your dashboard token."); return; }
     S.profile = init.profile; S.jobId = init.jobId || null; S.started = true;
     S.jobPlatform = (init.matches || []).find((m) => m.id === S.jobId)?.platform || "";

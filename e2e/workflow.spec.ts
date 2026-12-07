@@ -248,3 +248,30 @@ test("W14 phone screen: no page is wider than the phone, stats strip on Home and
   await expect(page.getByTestId("views").getByRole("tab", { name: /Ready to apply/ })).toHaveAttribute("aria-selected", "true");
   await ctx.close();
 });
+
+test("application profile edits survive reload and reach the extension without resume facts", async ({ page }) => {
+  await login(page);
+  await page.goto("/settings");
+  await page.getByText("Permanent / home address", { exact: true }).click();
+  await page.getByTestId("p-permanent_address-city").fill("Example Home City");
+  await page.getByTestId("p-permanent_address-postal_code").fill("123456");
+  await page.getByText(/Education history ·/).click();
+  await page.getByRole("button", { name: "Add education" }).click();
+  await page.getByTestId("p-education-0-institution").fill("Example College");
+  await page.getByTestId("p-education-0-qualification").fill("B.Tech");
+  await page.getByText("Skills, industries and specializations", { exact: true }).click();
+  await page.getByTestId("p-skills").fill("React\nTypeScript\nReact");
+  await page.getByTestId("profile-save").click();
+  await expect(page.getByText("Details saved")).toBeVisible();
+  await page.reload();
+  await page.getByText("Permanent / home address", { exact: true }).click();
+  await expect(page.getByTestId("p-permanent_address-city")).toHaveValue("Example Home City");
+  const resp = await page.request.get("/api/autofill/profile");
+  expect(resp.ok()).toBeTruthy();
+  const { profile } = await resp.json();
+  expect(profile.current_address.city).toBe("");
+  expect(profile.permanent_address.postal_code).toBe("123456");
+  expect(profile.education_history[0].institution).toBe("Example College");
+  expect(profile.skills).toEqual(["React", "TypeScript"]);
+  expect(profile.resume_facts).toBeUndefined();
+});

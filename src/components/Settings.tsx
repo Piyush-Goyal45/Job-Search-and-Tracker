@@ -8,7 +8,7 @@ import { Button, copyText, cx, inputCls, useToast } from "./ui";
 
 type Profile = ProfileShape;
 type Keys = Record<string, { set: boolean; last4: string | null; from: string | null }>;
-type Data = { profile: Profile; ai: { provider: string; model: string; reasoning: string }; keys: Keys; token: { last4: string; created_at: string } | null;
+type Data = { profile: Profile; ai: { provider: string; model: string; reasoning: string }; keys: Keys; tokens: { id: string; name: string; last4: string; created_at: string }[];
   providers: { id: string; label: string }[]; reasoning: string[] };
 
 const GROUPS: { title: string; fields: [string, string, ("area" | "check")?][] }[] = [
@@ -34,6 +34,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
   const [busy, setBusy] = useState("");
   const [test, setTest] = useState<{ answer?: string; ms?: number; fallback?: string; error?: string } | null>(null);
   const [token, setToken] = useState("");
+  const [tokenName, setTokenName] = useState("");
   const [loadErr, setLoadErr] = useState("");
   const load = useCallback(async () => {
     const r = await fetch("/api/settings", { cache: "no-store" }).catch(() => null);
@@ -67,9 +68,13 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
     setBusy(""); setTest(r.ok ? { answer: j.answer, ms: j.ms, fallback: j.fallback } : { error: j.error || "Test failed" });
   }
   async function newToken() {
-    if (d?.token && !confirm("Make a new token? The old one stops working in the extension.")) return;
-    const r = await fetch("/api/settings/token", { method: "POST" }); const j = await r.json();
-    setToken(j.token); await load();
+    const r = await fetch("/api/settings/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: tokenName }) });
+    const j = await r.json(); setToken(j.token); setTokenName(""); await load();
+  }
+  async function revokeToken(id: string, name: string) {
+    if (!confirm(`Disconnect “${name}”? That browser's extension stops working until you give it a new token.`)) return;
+    const r = await fetch(`/api/settings/token?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (r.ok) { toast("Token revoked"); await load(); } else toast("Couldn’t revoke the token", false);
   }
   if (!d) return <Shell onAdd={() => { window.location.href = "/"; }} slackThread={slackThread}><p role={loadErr ? "alert" : undefined} className={cx("text-sm", loadErr ? "text-rose-700" : "text-slate-500")}>{loadErr || "Loading settings…"}</p></Shell>;
   const key = d.keys[ai.provider];
@@ -138,11 +143,20 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5" data-testid="token-settings">
         <h2 className="font-semibold">Chrome extension</h2>
-        <p className="mt-1 text-sm text-slate-600">{d.token ? `Connected with a token ending in ${d.token.last4}.` : "Not connected yet."} The extension uses this token instead of your password.</p>
-        {token && <div className="mt-2 rounded-lg bg-amber-50 p-3 text-sm"><p className="font-medium text-amber-900">Copy it now: it won’t be shown again.</p>
+        <p className="mt-1 text-sm text-slate-600">Each browser gets its own token, used instead of your password. Several can be connected at once; adding one never disconnects the others.</p>
+        <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200" data-testid="token-list">
+          {d.tokens.length === 0 && <li className="p-3 text-sm text-slate-500">Not connected yet.</li>}
+          {d.tokens.map((t) => <li key={t.id} data-testid="token-row" className="flex items-center justify-between gap-3 p-3 text-sm">
+            <span><span className="font-medium">{t.name}</span> <span className="text-slate-500">· ends in {t.last4}{t.created_at ? ` · added ${new Date(t.created_at).toLocaleDateString()}` : ""}</span></span>
+            <Button size="sm" data-testid="token-revoke" onClick={() => revokeToken(t.id, t.name)}>Revoke</Button></li>)}
+        </ul>
+        {token && <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm"><p className="font-medium text-amber-900">Copy it now: it won’t be shown again.</p>
           <code data-testid="new-token" className="mt-1 block break-all text-xs">{token}</code>
           <Button size="sm" className="mt-2" onClick={async () => { if (await copyText(token)) toast("Token copied"); }}>Copy</Button></div>}
-        <Button className="mt-3" data-testid="token-btn" onClick={newToken}>{d.token ? "Make a new token" : "Create token"}</Button>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input data-testid="token-name" className={cx(inputCls, "max-w-xs")} placeholder="Name, e.g. Laptop Chrome" value={tokenName} onChange={(e) => setTokenName(e.target.value)} />
+          <Button data-testid="token-btn" onClick={newToken}>Add a token</Button>
+        </div>
       </section>
     </div>
     {dirty && <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">

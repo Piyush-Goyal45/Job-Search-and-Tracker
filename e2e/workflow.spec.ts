@@ -141,6 +141,34 @@ test("W9 settings: profile, AI choice, keys masked, extension token guards the a
   expect((await request.get("/api/autofill/profile", { headers: { authorization: "Bearer cr_wrong", cookie: "" } })).status()).toBe(401);
 });
 
+test("W9b several extensions at once: each browser has its own token, revoking one leaves the others working", async ({ page, request }) => {
+  await login(page);
+  await page.goto("/settings");
+  const make = async (name: string) => {
+    await page.getByTestId("token-name").fill(name);
+    await page.getByTestId("token-btn").click();
+    await expect(page.getByTestId("token-list")).toContainText(name);
+    const t = (await page.getByTestId("new-token").textContent())!.trim();
+    expect(t).toMatch(/^cr_/);
+    return t;
+  };
+  const stamp = Date.now() % 100000;
+  const laptop = await make(`Laptop ${stamp}`);
+  const second = await make(`Second browser ${stamp}`);
+  expect(second).not.toBe(laptop);
+  const call = (t: string) => request.get("/api/autofill/profile", { headers: { authorization: `Bearer ${t}`, cookie: "" } });
+  expect((await call(laptop)).status()).toBe(200);
+  expect((await call(second)).status()).toBe(200);
+  const row = page.getByTestId("token-row").filter({ hasText: `Laptop ${stamp}` });
+  page.once("dialog", (d) => d.accept());
+  await row.getByTestId("token-revoke").click();
+  await expect(row).toHaveCount(0);
+  expect((await call(laptop)).status()).toBe(401);
+  expect((await call(second)).status()).toBe(200);
+  const r = await page.request.get("/api/settings");
+  expect(JSON.stringify(await r.json())).not.toMatch(/"hash"/);
+});
+
 test("W10 Do Not Claim check and key encryption", async () => {
   const { dncViolations } = await import("../src/lib/dnc");
   expect(dncViolations("I built REST APIs in Node.js and Java services", "Tell us about your backend work")).toContain("java");

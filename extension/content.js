@@ -43,10 +43,12 @@
     if (S.busy) { S.again = true; return; }
     S.busy = true;
     try {
-      const fields = C.scan().filter((f) => !S.processed.has(f.el));
+      const visibleFields = C.scan();
+      const fields = visibleFields.filter((f) => !S.processed.has(f.el));
       if (!fields.length) return;
       fields.forEach((f) => S.processed.add(f.el));
-      const plan = C.plan(fields, S.profile, { jobPlatform: S.jobPlatform || "", platformName: C.platform() === "generic" ? "Company website" : C.platform()[0].toUpperCase() + C.platform().slice(1) });
+      const pendingElements = new Set(fields.map((f) => f.el));
+      const plan = C.plan(visibleFields, S.profile, { jobPlatform: S.jobPlatform || "", platformName: C.platform() === "generic" ? "Company website" : C.platform()[0].toUpperCase() + C.platform().slice(1) }).filter((item) => pendingElements.has(item.field.el));
       // 1) fixed values from the profile: instant, no AI
       for (const it of plan) {
         S.items.push(it);
@@ -114,9 +116,10 @@
   async function start(opts = {}) {
     const init = await send({ cmd: "session", fresh: true });
     if (!init?.ok) { if (isTop) Panel.error(init?.error || "Open the extension options and add your dashboard token."); return; }
+    const profileChanged = S.profile && JSON.stringify(S.profile) !== JSON.stringify(init.profile);
     S.profile = init.profile; S.jobId = init.jobId || null; S.started = true;
     S.jobPlatform = (init.matches || []).find((m) => m.id === S.jobId)?.platform || "";
-    if (opts.rescan) { S.processed = new WeakSet(); S.items = []; clearOutlines(); }
+    if (opts.rescan || profileChanged) { S.processed = new WeakSet(); S.items = []; clearOutlines(); }
     watch();
     await processNew();
   }

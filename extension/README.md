@@ -9,6 +9,10 @@ Fills job applications from your Company Records profile when **you** press Star
 
 To update from a ZIP, extract it, then replace the files in the **same folder Chrome already loads**. Keep the same folder path so Chrome keeps your token. Open `chrome://extensions`, click the reload ↻ icon on dot Apply Assistant, then refresh any application tab. If you load a different folder instead, disable the old copy and connect the new one in Options.
 
+## What updates from the dashboard
+
+The extension rereads the saved profile at Start. Edit names, addresses, education and employment entries, verified skills, literal skill aliases and the unlabeled-address preference in Settings. These are data changes and do not require a ZIP or a reload. Changes to how the extension detects or fills browser widgets still require a browser release. The extension does not download or execute scripts from the dashboard.
+
 ## Editable application profile
 
 Company Records → **Settings → Your details → Application autofill profile** has education and employment history, separate current and permanent addresses, skills, industries and IT specializations. Press **Save details** after editing. The extension uses the verified entries rather than asking AI to guess facts. It fills each repeatable history record once, preserves existing values, and adds supported skills only when it can verify the site's selection. Unclear fields stay available for manual review.

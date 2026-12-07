@@ -27,6 +27,14 @@ export function ProfileDetails({ profile, update }: { profile: ProfileShape; upd
   return <div className="mt-6 space-y-3">
     <h3 className="text-sm font-semibold">Application autofill profile</h3>
     <p className="text-xs text-slate-500">Add verified details only. Blank fields are left for you. Put the most recent education and work entries first.</p>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="text-sm"><span className="mb-1 block text-slate-600">Salutation</span><select className={inputCls} data-testid="p-honorific" value={profile.honorific} onChange={(e) => update({ honorific: e.target.value as ApplicationProfile["honorific"] })}>
+        <option value="">Leave blank</option>{["Mr.", "Ms.", "Mrs.", "Mx.", "Dr."].map((title) => <option key={title}>{title}</option>)}
+      </select></label>
+      <label className="text-sm"><span className="mb-1 block text-slate-600">When a form just says “Address”</span><select className={inputCls} data-testid="p-unlabeled_address" value={profile.unlabeled_address} onChange={(e) => update({ unlabeled_address: e.target.value as ApplicationProfile["unlabeled_address"] })}>
+        <option value="current">Use current address</option><option value="permanent">Use permanent address</option>
+      </select></label>
+    </div>
     {(["current_address", "permanent_address"] as const).map((k) => <details key={k} className="rounded-xl border border-slate-200 p-3">
       <summary className="cursor-pointer text-sm font-medium">{k === "current_address" ? "Current address" : "Permanent / home address"}</summary>
       <div className="mt-3"><Fields prefix={k} labels={ADDR} value={profile[k]} change={(next) => update({ [k]: next })} /></div>
@@ -48,6 +56,10 @@ export function ProfileDetails({ profile, update }: { profile: ProfileShape; upd
         <span className="mb-1 block text-slate-600">{label} · one per line</span>
         <ListEditor value={profile[k]} onChange={(entries) => update({ [k]: entries })} field={k} max={k === "skills" ? 100 : 20} />
       </label>)}</div>
+    </details>
+    <details className="rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-medium">Extension management · skill aliases</summary>
+      <p className="mt-2 text-xs text-slate-500">Use one line per verified skill, for example React | ReactJS | React.js. Changes take effect the next time you press Start. Use equivalent names only, not related skills.</p>
+      <ListEditor value={profile.skill_aliases} onChange={(entries) => update({ skill_aliases: entries })} field="skill_aliases" max={100} />
     </details>
   </div>;
 }

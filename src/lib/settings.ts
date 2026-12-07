@@ -1,6 +1,7 @@
 // Apply Assistant settings: profile, AI choice, provider keys (AES-GCM encrypted), extension token (hashed).
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { sql } from "./db";
+import { EMPTY_APPLICATION_PROFILE, type ApplicationProfile } from "./application-profile";
 
 export const API_PROVIDERS = ["gemini", "anthropic", "openai", "opencode"] as const;
 export const PROVIDERS = [...API_PROVIDERS, "dot-antigravity"] as const;
@@ -12,7 +13,7 @@ export const ENV_KEY: Record<ApiProvider, string> = { gemini: "GEMINI_API_KEY", 
 export const REASONING = ["off", "low", "medium", "high"] as const;
 export type Reasoning = (typeof REASONING)[number];
 
-export type Profile = {
+export type Profile = ApplicationProfile & {
   full_name: string; email: string; phone: string; city: string; linkedin: string; github: string; portfolio: string;
   college: string; degree: string; graduation_year: string; cgpa: string;
   current_company: string; current_title: string; current_title_since: string; total_experience: string;
@@ -21,6 +22,7 @@ export type Profile = {
   why_change: string; extra_notes: string; resume_facts: string;
 };
 export const EMPTY_PROFILE: Profile = {
+  ...EMPTY_APPLICATION_PROFILE,
   full_name: "", email: "", phone: "", city: "", linkedin: "", github: "", portfolio: "",
   college: "", degree: "", graduation_year: "", cgpa: "",
   current_company: "", current_title: "", current_title_since: "", total_experience: "",

@@ -15,7 +15,7 @@ const key = (tabId) => `s:${tabId}`;
 async function getS(tabId) { return (await chrome.storage.session.get(key(tabId)))[key(tabId)] || {}; }
 async function setS(tabId, patch) { const s = { ...(await getS(tabId)), ...patch }; await chrome.storage.session.set({ [key(tabId)]: s }); return s; }
 let profileCache = { at: 0, profile: null };
-async function profile() { if (Date.now() - profileCache.at < 120000 && profileCache.profile) return profileCache.profile; const j = await json("/api/autofill/profile"); profileCache = { at: Date.now(), profile: j.profile }; return j.profile; }
+async function profile(fresh = false) { if (!fresh && Date.now() - profileCache.at < 120000 && profileCache.profile) return profileCache.profile; const j = await json("/api/autofill/profile"); profileCache = { at: Date.now(), profile: j.profile }; return j.profile; }
 const site = (u) => { try { return new URL(u).hostname.split(".").slice(-2).join("."); } catch { return ""; } };
 
 async function start(tab) {
@@ -48,7 +48,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     try {
       switch (msg.cmd) {
-        case "session": { const s = await getS(tabId); return reply({ ok: true, profile: await profile(), jobId: s.jobId || null, matches: s.matches || [], confident: Boolean(s.confident) }); }
+        case "session": { const s = await getS(tabId); return reply({ ok: true, profile: await profile(msg.fresh === true), jobId: s.jobId || null, matches: s.matches || [], confident: Boolean(s.confident) }); }
         case "setJob": { await setS(tabId, { jobId: msg.jobId, confident: false }); await chrome.tabs.sendMessage(tabId, { cmd: "job", jobId: msg.jobId }); return reply({ ok: true }); }
         case "search": { const m = await json(`/api/autofill/match?q=${encodeURIComponent(msg.q)}`); const s = await getS(tabId); const keep = (s.matches || []).filter((x) => x.id === s.jobId); await setS(tabId, { matches: [...keep, ...m.matches.filter((x) => x.id !== s.jobId)] }); return reply({ ok: true, matches: [...keep, ...m.matches.filter((x) => x.id !== s.jobId)] }); }
         case "answers": { const j = await json("/api/autofill/answers", { method: "POST", body: JSON.stringify({ job_id: msg.jobId || null, page_url: msg.url, questions: msg.questions }) }); return reply(j); }

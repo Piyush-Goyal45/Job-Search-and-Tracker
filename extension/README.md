@@ -7,7 +7,11 @@ Fills job applications from your Company Records profile when **you** press Star
 2. Dashboard → **Settings → Chrome extension → Create token**, copy it.
 3. Extension options (right-click the dot icon → Options): dashboard URL `https://company-records-opal.vercel.app`, paste the token, **Save and test**. It should say "Connected. Filling as <your name>".
 
-After pulling a new version: `chrome://extensions` → the reload ↻ icon on dot Apply Assistant.
+To update from a ZIP, extract it, then replace the files in the **same folder Chrome already loads**. Keep the same folder path so Chrome keeps your token. Open `chrome://extensions`, click the reload ↻ icon on dot Apply Assistant, then refresh any application tab. If you load a different folder instead, disable the old copy and connect the new one in Options.
+
+## Editable application profile
+
+Company Records → **Settings → Your details → Application autofill profile** has education and employment history, separate current and permanent addresses, skills, industries and IT specializations. Press **Save details** after editing. The extension uses the verified entries rather than asking AI to guess facts. It fills each repeatable history record once, preserves existing values, and adds supported skills only when it can verify the site's selection. Unclear fields stay available for manual review.
 
 ## Use
 1. Open the application form (Easy Apply modal, Naukri chatbot, Workday page…).

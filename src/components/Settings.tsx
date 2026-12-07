@@ -2,9 +2,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, KeyRound, Loader2, Sparkles, UserRound, Wand2 } from "lucide-react";
 import { Shell } from "./Shell";
+import { ProfileDetails } from "./ProfileDetails";
+import { EMPTY_PROFILE_PLACEHOLDER, type ProfileShape } from "./ProfileDetails";
 import { Button, copyText, cx, inputCls, useToast } from "./ui";
 
-type Profile = Record<string, string | boolean>;
+type Profile = ProfileShape;
 type Keys = Record<string, { set: boolean; last4: string | null; from: string | null }>;
 type Data = { profile: Profile; ai: { provider: string; model: string; reasoning: string }; keys: Keys; token: { last4: string; created_at: string } | null;
   providers: { id: string; label: string }[]; reasoning: string[] };
@@ -23,7 +25,8 @@ const REASON_LABEL: Record<string, string> = { off: "Off (fastest)", low: "Low",
 export function SettingsPage({ slackThread }: { slackThread?: string }) {
   const toast = useToast();
   const [d, setD] = useState<Data | null>(null);
-  const [profile, setProfile] = useState<Profile>({});
+  const [profileRevision, setProfileRevision] = useState(0);
+  const [profile, setProfile] = useState<Profile>(EMPTY_PROFILE_PLACEHOLDER);
   const [ai, setAI] = useState({ provider: "gemini", model: "", reasoning: "low" });
   const [models, setModels] = useState<string[]>([]);
   const [modelErr, setModelErr] = useState("");
@@ -36,7 +39,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
     const r = await fetch("/api/settings", { cache: "no-store" }).catch(() => null);
     if (r?.status === 401) { window.location.href = "/login"; return; }
     if (!r?.ok) { setLoadErr("Couldn’t load settings. Reload the page to try again."); return; }
-    const j: Data = await r.json(); setLoadErr(""); setD(j); setProfile(j.profile); setAI(j.ai);
+    const j: Data = await r.json(); setLoadErr(""); setD(j); setProfile(j.profile); setProfileRevision((v) => v + 1); setAI(j.ai);
   }, []);
   useEffect(() => { load(); }, [load]);
   const loadModels = useCallback(async (p: string) => {
@@ -125,6 +128,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
                   : <input data-testid={`p-${k}`} className={inputCls} value={String(profile[k] ?? "")} onChange={(e) => setProfile({ ...profile, [k]: e.target.value })} />}</label>)}
           </div>
         </div>)}
+        <ProfileDetails key={profileRevision} profile={profile} update={(patch) => setProfile((p) => ({ ...p, ...patch }))} />
         <div className="mt-4">
           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Resume facts (from your master resume)</h3>
           <p className="mb-2 text-xs text-slate-500">The AI may only use what is written here and above. Keep the Do Not Claim list in it.</p>
@@ -143,7 +147,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
     </div>
     {dirty && <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
       <div className="mx-auto flex max-w-4xl items-center justify-end gap-2"><span className="text-sm text-slate-500">Unsaved changes</span>
-        <Button onClick={() => setProfile(d.profile)}>Discard</Button>
+        <Button onClick={() => { setProfile(d.profile); setProfileRevision((v) => v + 1); }}>Discard</Button>
         <Button variant="primary" data-testid="profile-save" disabled={busy !== ""} onClick={() => save({ profile }, "Details saved")}><CheckCircle2 className="size-4" />Save details</Button></div>
     </div>}
   </Shell>;

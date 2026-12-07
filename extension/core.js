@@ -47,6 +47,7 @@
     if (/shine\.com$/.test(h)) return "shine";
     if (/apna\.co$/.test(h)) return "apna";
     if (/hirist\.(tech|com)$/.test(h)) return "hirist";
+    if (/(^|\.)zohorecruit\.(com|eu|in|com\.au|ca|jp)$/.test(h)) return "zoho";
     if (/glassdoor\./.test(h)) return "glassdoor";
     if (/icims\.com$/.test(h)) return "icims";
     if (/taleo\.net$/.test(h)) return "taleo";
@@ -92,6 +93,10 @@
       }
       n = n.parentElement; hops++;
     }
+    // Zoho custom fields can put a separate label before the wrapper, not on the input.
+    const zoho = el.closest("[class*='rec-form-field'],[class*='rec-form-row'],[class*='form-field']");
+    const owned = zoho?.querySelector("label,[data-field-label]");
+    if (owned && !owned.contains(el)) return clean(textOf(owned)).slice(0, 400);
     if (el.placeholder) return clean(el.placeholder);
     return clean((auto || el.name || el.id || "").replace(/[_\-\[\]]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2"));
   }
@@ -136,6 +141,10 @@
         autocomplete: el.getAttribute("autocomplete") || "", automation: el.getAttribute("data-automation-id") || "" };
       if (kind === "select") f.options = [...el.options].filter((o) => o.value !== "" || o.text.trim()).map((o) => clean(o.text)).filter((t) => !PH_RX.test(t));
       if (kind === "file") f.accept = el.accept || "";
+      if (tag === "select" && el.multiple) f.kind = "multiselect";
+      // Some tag widgets expose both an input and its combobox wrapper. Treat them as one control.
+      const combo = el.closest("[role=combobox]");
+      if (combo && combo !== el && out.some((x) => x.el === combo && /^(skill|current it speciali|industry)/i.test(x.label))) continue;
       out.push(f);
     }
     return out;
@@ -168,6 +177,10 @@
     ["expected_ctc", /^(desired |expected )?salary( range| expectations?)?$|desired pay|expected (ctc|salary|compensation|package|pay)|salary expectation|desired (salary|pay|compensation)|compensation expectation|expectation.*(ctc|salary)/],
     ["current_ctc", /current (ctc|salary|compensation|annual|package|pay)|present (ctc|salary)|\bctc\b|last drawn/],
     ["dob", /date of birth|\bdob\b|birth ?date/],
+    ["verify_cc", /captcha|type (?:the )?(?:below )?image text|characters? (?:shown|in the image)|verification image/],
+    ["specializations", /^(?:(?:current )?(?:it|tech(?:nical)?) |current )speciali[sz]ations?$/],
+    ["industries", /^(?:(?:current|previous|preferred|target) )?industr(?:y|ies)(?: (?:type|sector|experience|segment|worked in))?$/],
+    ["skills", /^(?:(?:key|technical|primary|core) )?skills?(?:[ -]?sets?)?$|^tech stack$/],
     ["pincode", /pin ?code|postal|zip|post ?code/],
     ["country", /\bcountry\b|nationality/],
     ["state", /\bstate\b|province|region/],
@@ -182,7 +195,7 @@
     ["start_date", /date available|availability date|available (start )?date|start date|earliest (start|join)|date (of|you can) join|available from|joining date|when can you start/],
     ["total_exp", /(total|overall|relevant)? ?(years? of )?(work |professional )?experience( in years)?$|how many years of (total |overall |relevant )?(work |professional )?experience( do you have)?\??$|^experience$|years of experience$|total exp/],
     ["current_company", /current (company|employer|organi[sz]ation)|present (company|employer)|company name|employer name|^company$|most recent employer/],
-    ["current_title", /current (job )?(title|designation|role|position)|present designation|^job title$|^title$|designation|^headline$/],
+    ["current_title", /^occupation(?: title)?$|current (job )?(title|designation|role|position)|present designation|^job title$|^title$|designation|^headline$/],
     ["gender", /\bgender\b|\bsex\b/],
     ["pronouns", /pronoun/],
     ["disability", /disab/],
@@ -192,17 +205,28 @@
     ["referred_by", /refer(red|ral) (by|name)|employee referral|who referred|referred .*by/],
     ["currently_employed", /currently (employed|working)|are you employed/],
     ["languages", /languages? (known|you speak)|which languages/],
-    ["skills", /^(key )?skills$|technical skills|skill set/],
   ];
   // Kinds that make sense for a list of choices (radio, select, custom dropdown). Anything else on a choice widget goes to the AI.
   const CHOICE_KINDS = new Set(["email", "phone_code", "country", "state", "city", "college", "degree", "major", "grad_year", "cgpa", "notice", "start_date", "current_ctc", "expected_ctc",
-    "total_exp", "phone_type", "relocate", "work_auth", "sponsorship", "onsite_ok", "gender", "pronouns", "disability", "veteran", "race", "hear_about", "currently_employed", "languages", "exp_date", "consent"]);
+    "total_exp", "phone_type", "relocate", "work_auth", "sponsorship", "onsite_ok", "gender", "pronouns", "disability", "veteran", "race", "hear_about", "currently_employed", "languages", "exp_date", "consent", "skills", "specializations", "industries", "current_title", "current_company", "pincode", "address"]);
   // Long questions ("Are you subject to agreements with your current employer?") must not get a bare profile value like a company name.
   const NOT_FOR_QUESTIONS = new Set(["first_name", "last_name", "middle_name", "current_company", "current_title", "address", "pincode", "dob", "state", "college", "degree", "major", "twitter", "city", "country", "phone", "phone_code"]);
-  const CHOICE = (k) => k === "radio" || k === "select" || k === "combobox" || k === "checkgroup";
+  const CHOICE = (k) => k === "radio" || k === "select" || k === "combobox" || k === "checkgroup" || k === "multiselect";
   function classify(f) {
     const lab = norm(f.label); const extra = norm(`${String(f.name || "").replace(/[_\-.]+/g, " ")} ${f.automation || ""}`);
     const ac = f.autocomplete || "";
+    if (f.el?.ownerDocument?.location && platform(f.el.ownerDocument.location) === "zoho") {
+      const attrs = `${f.name || ""} ${f.el.getAttribute("aria-controls") || ""}`;
+      if (/063502\b/.test(attrs)) return "city";
+      if (/063504\b/.test(attrs)) return "state";
+      if (/063506\b|^\s*Country\s*$/i.test(attrs)) return "country";
+      if (/169001\b/.test(attrs)) return "pincode";
+    }
+    if (/\b(?:address-line[12]|street-address)\b/.test(ac)) return "address";
+    if (/\bpostal-code\b/.test(ac)) return "pincode";
+    if (/\baddress-level1\b/.test(ac)) return "state";
+    if (/\baddress-level2\b/.test(ac)) return "city";
+    if (/\bcountry(?:-name)?\b/.test(ac)) return "country";
     if (/given-name/.test(ac)) return "first_name";
     if (/family-name/.test(ac)) return "last_name";
     if (/^email$/.test(ac) || f.el?.type === "email") return "email";
@@ -218,7 +242,7 @@
     if (k === "state" && /\bcity\b/.test(lab)) k = "city";   // "City, State"
     if (f.kind === "checkbox") return k === "consent" ? k : null;
     if (CHOICE(f.kind) && !CHOICE_KINDS.has(k)) return null;
-    const blocked = CHOICE(f.kind) ? ["city", "state", "country", "college", "phone_code"].includes(k) : NOT_FOR_QUESTIONS.has(k);
+    const blocked = CHOICE(f.kind) ? ["city", "state", "country", "college", "phone_code", "current_company", "current_title", "industries", "skills", "specializations"].includes(k) : NOT_FOR_QUESTIONS.has(k);
     if (question && blocked && !(k === "city" && /where .*(based|located|live|work(ing)? from)|current (city|location)/.test(lab)) && !(k === "country" && /country of residence|which country/.test(lab))) return null;
     return k;
   }
@@ -284,7 +308,9 @@
       case "currently_employed": return p.current_company ? "Yes" : "No";
       case "hear_about": return ctx.jobPlatform || ctx.platformName || "LinkedIn";
       case "languages": return "English, Hindi";
-      case "skills": return ctx.skills || undefined;
+      case "skills": return p.skills?.join(", ") || undefined;
+      case "industries": return p.industries?.join(", ") || undefined;
+      case "specializations": return p.specializations?.join(", ") || undefined;
       default: return undefined;
     }
   }
@@ -416,6 +442,123 @@
     }
     return null;
   }
+  const aliases = [
+    ["react", "reactjs", "react.js", "react js"],
+    ["node", "nodejs", "node.js", "node js"],
+    ["express", "expressjs", "express.js", "express js"],
+    ["typescript", "type script"], ["javascript", "java script"],
+    ["postgresql", "postgres", "postgre sql"],
+    ["html", "html5", "html 5"], ["css", "css3", "css 3"],
+    ["tailwind", "tailwindcss", "tailwind css"], ["git hub", "github"],
+    ["full stack developer", "full stack development", "full-stack development"],
+    ["web & application development", "web and application development"],
+    ["rest api", "rest apis", "restful api", "restful apis"],
+    ["aws ec2", "amazon ec2", "ec2"], ["ci cd", "ci/cd"],
+  ];
+  function tagKey(s) {
+    const key = norm(s).replace(/\s+[×✕✖x]$/i, "");
+    return aliases.find((group) => group.some((a) => norm(a) === key))?.[0] || key;
+  }
+  function comboContainer(el) {
+    return el.closest("lyte-dropdown,lyte-multiselect,lyte-tag,[data-multiselect],[aria-multiselectable=true],.select__control") || el.closest("[role=combobox]") || el;
+  }
+  function comboScope(el) {
+    const widget = comboContainer(el);
+    const ids = [el, widget, ...widget.querySelectorAll("[aria-controls],[aria-owns]")].flatMap((e) =>
+      (e.getAttribute("aria-controls") || e.getAttribute("aria-owns") || "").split(/\s+/)).filter(Boolean);
+    const roots = [widget, ...ids.map((id) => el.ownerDocument.getElementById(id)).filter(Boolean)];
+    const open = [...el.ownerDocument.querySelectorAll("lyte-drop-box,lyte-dropdown-box,[role=listbox]")].filter(visible);
+    // Zoho may render its dropdown in a portal. Only consider an unassociated list when exactly one is open.
+    if (open.length === 1) roots.push(open[0]);
+    return { widget, roots };
+  }
+  function tagOptions(el) {
+    const { roots } = comboScope(el);
+    return [...new Set(roots.flatMap((r) => [...r.querySelectorAll("lyte-drop-item,[role=option],.select__option")]))].filter(visible);
+  }
+  function selectedTags(el) {
+    const { widget } = comboScope(el);
+    const chips = widget.querySelectorAll("lyte-drop-button ul.lyteMultipleSelect > li:not(.lyteMultiselectInput),lyte-drop-button .lyteDropdownLabel,lyte-tag-item,.lyteDropdownSelected,.lyteMultiSelectLabel,.lyteTagLabel,[data-selected-tag],.select__multi-value__label");
+    const values = [...chips].map((c) => clean(c.getAttribute("data-selected-tag") || textOf(c)).replace(/\s*[×✕✖]$/, "").trim()).filter(Boolean);
+    // Lyte can mark a highlighted menu option aria-selected without committing a chip.
+    for (const option of widget.matches("lyte-dropdown,lyte-multiselect,lyte-tag") ? [] : tagOptions(el)) {
+      if (option.getAttribute("aria-selected") === "true" || option.classList.contains("lyteDropdownSelection")) values.push(textOf(option));
+    }
+    return [...new Map(values.map((text) => [tagKey(text), text])).values()];
+  }
+  async function addListValues(f, desired, kind) {
+    const cleanList = [...new Map(desired.map((text) => [tagKey(text), text])).values()].filter(Boolean);
+    const opts = f.kind === "select" || f.kind === "multiselect" ? [...f.el.options].map((o) => ({ el: o, text: o.text, selected: o.selected }))
+      : f.kind === "radio" || f.kind === "checkgroup" ? f.group.map((el, i) => ({ el, text: f.options[i], selected: el.checked })) : null;
+    if (opts) {
+      const multi = f.kind === "multiselect" || f.kind === "checkgroup";
+      if (!multi && opts.some((o) => o.selected && !PH_RX.test(o.text) && o.el.value !== "")) return opts.find((o) => o.selected).text;
+      const selectedKeys = new Set(opts.filter((o) => o.selected).map((o) => tagKey(o.text)));
+      const maxAttr = f.el.getAttribute("data-max-selections");
+      const max = maxAttr && /^\d+$/.test(maxAttr) ? Number(maxAttr) : Infinity;
+      for (const want of cleanList) {
+        const key = tagKey(want);
+        if (selectedKeys.size >= max) break;
+        if (selectedKeys.has(key)) continue;
+        const hit = opts.find((o) => tagKey(o.text) === key && !o.el.disabled);
+        if (!hit) continue;
+        if (f.kind === "radio" || f.kind === "checkgroup") {
+          if (!await setCheckbox(hit.el, true)) break;
+        } else {
+          hit.el.selected = true; fire(f.el, "input", "change");
+          if (!hit.el.selected) break;
+        }
+        selectedKeys.add(key);
+        if (!multi) break;
+      }
+      return opts.filter((o) => (o.el.selected ?? o.el.checked) && !PH_RX.test(o.text)).map((o) => o.text).join(", ") || false;
+    }
+    if (f.kind !== "combobox") return false;
+    const el = f.el;
+    const { widget } = comboScope(el);
+    const openButton = widget.querySelector("lyte-drop-button") || widget.querySelector("[role=combobox][aria-controls],[aria-haspopup=listbox]") || el;
+    const input = el.tagName === "INPUT" ? el : [...widget.querySelectorAll("input:not([type=hidden])")].find(visible);
+    const old = selectedTags(el);
+    const choices = new Map(old.map((text) => [tagKey(text), text]));
+    const declaredMulti = widget.matches("lyte-multiselect,lyte-tag,[aria-multiselectable=true],[data-multiselect],[lt-prop-type=multiple],[lt-prop-type=multisearch]") ||
+      /multiple|multiselect/.test(String(widget.className).toLowerCase()) ||
+      widget.querySelector("[aria-multiselectable=true]") || old.length > 0;
+    if (kind !== "skills" && old.length) return old.join(", ");
+    if (kind === "skills" && !declaredMulti && !/zohorecruit\./i.test(el.ownerDocument.location.hostname)) {
+      // Don't treat a generic combo as multi-select solely because its label says skills.
+      return false;
+    }
+    const maxAttr = widget.getAttribute("data-max-selections") || widget.getAttribute("lt-prop-max-count");
+    const max = maxAttr && /^\d+$/.test(maxAttr) ? Number(maxAttr) : 12;
+    let misses = 0;
+    for (const want of cleanList.slice(0, 24)) {
+      if (choices.size >= max || misses >= 8 || !visible(el)) break;
+      const key = tagKey(want);
+      if (choices.has(key)) continue;
+      if (!tagOptions(el).length) { realClick(openButton); await sleep(110); }
+      let hit = tagOptions(el).find((o) => tagKey(textOf(o)) === key);
+      if (!hit && input && visible(input) && !input.disabled && !input.readOnly) {
+        const before = input.value;
+        if (before) break; // preserve text that wasn't entered by this operation
+        nativeSet(input, want); fire(input, "input", "keyup"); await sleep(150);
+        hit = tagOptions(el).find((o) => tagKey(textOf(o)) === key);
+        if (!hit && input.value === want) { nativeSet(input, ""); fire(input, "input", "keyup"); }
+      }
+      if (!hit) { misses++; continue; }
+      realClick(hit); await sleep(120);
+      const selected = selectedTags(el);
+      if (!selected.some((x) => tagKey(x) === key)) {
+        // Stop on an unverified selection (for example a widget limit). Don't click other options.
+        if (input && input.value === want) { nativeSet(input, ""); fire(input, "input", "keyup"); }
+        break;
+      }
+      selected.forEach((text) => choices.set(tagKey(text), text));
+      if (input && input.value === want) { nativeSet(input, ""); fire(input, "input", "keyup"); }
+      if (kind !== "skills") break;
+    }
+    (input || el).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
+    return [...choices.values()].join(", ") || false;
+  }
   /** Custom dropdowns: Greenhouse react-select, Workday button listboxes, LinkedIn/Lever typeaheads, Ashby comboboxes.
       Open it and pick from the full list first; only type to filter when nothing fits (long or search-as-you-type lists). */
   async function setCombo(el, want, kind) {
@@ -491,23 +634,208 @@
   // ---------------- planning a fill ----------------
   const PLACEHOLDER = /^(select|choose|please select|no selection|make a selection|— make|-+|—+|none selected|\s*)$/i;
   function selectedText(el) { const o = el.options[el.selectedIndex]; if (!o || o.value === "" || PLACEHOLDER.test(o.text.trim()) || /^(select|choose|please select|— make)/i.test(o.text.trim())) return ""; return o.text.trim(); }
+  const EDUC_FIELDS = new Set(["college", "degree", "major", "grad_year", "cgpa", "exp_date"]);
+  const WORK_FIELDS = new Set(["current_company", "current_title", "industries", "exp_date", "city", "state"]);
+  const ADDR_FIELDS = new Set(["address", "city", "state", "country", "pincode"]);
+  const LIST_FIELDS = new Set(["skills", "specializations", "industries"]);
+  function inferredLevel(text) {
+    const t = norm(text);
+    if (/\b(class|grade|standard) (xii|12|12th)\b|higher secondary|senior secondary|intermediate|\b12th\b/.test(t)) return "higher-secondary";
+    if (/\b(class|grade|standard) (x|10|10th)\b|\b10th\b|matriculation|\bsecondary school\b/.test(t)) return "secondary";
+    if (/b[. ]?tech|bachelor|undergraduate|\bdegree program\b|university|college/.test(t)) return "university";
+    return "";
+  }
+  function visibleValue(f) {
+    if (f.kind === "select") return selectedText(f.el);
+    if (f.kind === "checkbox") return f.el.checked;
+    if (f.kind === "radio" || f.kind === "checkgroup") return f.group.some((g) => g.checked);
+    if (f.kind === "contenteditable") return textOf(f.el);
+    return f.el.value;
+  }
+  function rowIdentity(f) {
+    const match = String(f.name || "").match(/^(\d{10,})_(\d+)$/);
+    if (match) {
+      const section = /^(?:4607900000002041(?:49|51|53|57))$/.test(match[1]) ? "education"
+        : /^(?:4607900000002042(?:23|25|27|31))$/.test(match[1]) ? "employment" : "";
+      if (section) return { section, key: `zoho:${section}:${match[2]}` };
+    }
+    const el = f.el?.closest("[data-education-row],[data-employment-row],[data-work-history-row],[data-repeatable-section],fieldset");
+    if (!el) return null;
+    const desc = norm(`${el.getAttribute("aria-label") || ""} ${el.getAttribute("data-repeatable-section") || ""} ${textOf(el.querySelector(":scope > legend"))}`);
+    const section = el.matches("[data-education-row]") || /\beducation\b|school|university|academic/.test(desc) ? "education"
+      : el.matches("[data-employment-row],[data-work-history-row]") || /work history|employment|previous employer|experience/.test(desc) ? "employment" : "";
+    return section ? { section, key: el, desc } : null;
+  }
+  function historyKey(f, kind, section) {
+    const label = norm(f.label);
+    if (section === "education") {
+      if (/currently pursuing/.test(label)) return "current";
+      if (/start month|from month|^from$|^start date$/.test(label)) return "start_month";
+      if (/^end year$|end date|^to$/.test(label)) return "end_year";
+      return EDUC_FIELDS.has(kind) ? ({ college: "institution", degree: "qualification", major: "field", grad_year: "end_year", cgpa: "grade" })[kind] : undefined;
+    }
+    if (/^summary$|(?:role|job) (description|responsibilities)/.test(label)) return "summary";
+    if (/i currently work here|current position/.test(label)) return "current";
+    if (/start month|from month|^from$|^start date$/.test(label)) return "start_month";
+    if (/end month|to month|^to$|^end date$/.test(label)) return "end_month";
+    return WORK_FIELDS.has(kind) ? ({ current_company: "company", current_title: "title", industries: "industry", city: "location" })[kind] : undefined;
+  }
+  const orgNorm = (value) => norm(value).replace(/\./g, "").replace(/\b(private|pvt|limited|ltd|inc|llc)\b/g, "").replace(/\s+/g, " ").trim();
+  const orgMatches = (a, b) => {
+    const aa = orgNorm(a), bb = orgNorm(b);
+    return Boolean(aa && bb && (aa === bb || (aa.length >= 5 && bb.startsWith(aa + " ")) || (bb.length >= 5 && aa.startsWith(bb + " "))));
+  };
+  function historyAssignments(fields, kinds, profile) {
+    const rows = new Map();
+    const result = new Map();
+    for (const f of fields) {
+      const id = rowIdentity(f);
+      if (!id) continue;
+      if (!rows.has(id.key)) rows.set(id.key, { ...id, fields: [] });
+      rows.get(id.key).fields.push(f);
+    }
+    for (const section of ["education", "employment"]) {
+      const education = section === "education";
+      const org = education ? "institution" : "company";
+      const title = education ? "qualification" : "title";
+      const rowsOfType = [...rows.values()].filter((r) => r.section === section && r.fields.some((f) => historyKey(f, kinds.get(f), section) === org));
+      const source = education ? profile.education_history : profile.employment_history;
+      const fallback = education ? { institution: profile.college, qualification: profile.degree, end_year: profile.graduation_year, grade: profile.cgpa }
+        : { company: profile.current_company, title: profile.current_title, current: true };
+      const seen = new Set();
+      const records = (source?.length ? source : [fallback]).filter((r) => {
+        const key = `${orgNorm(r[org])}|${norm(r[title])}|${r.start_month || ""}|${r.end_year || r.end_month || ""}`;
+        if (!r[org] || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      const used = new Set();
+      for (const row of rowsOfType) {
+        row.prefill = {};
+        for (const f of row.fields) {
+          const key = historyKey(f, kinds.get(f), section), val = visibleValue(f);
+          if (key && val) row.prefill[key] = val;
+        }
+        const anchor = row.prefill[org], role = row.prefill[title];
+        row.level = education ? inferredLevel(`${row.desc || ""} ${role || ""}`) : "";
+        if (!anchor && !role && !row.prefill.current) continue;
+        const candidates = records.filter((r) =>
+          (!anchor || orgMatches(anchor, r[org])) &&
+          (!row.prefill.current || (!education && r.current)) &&
+          (!role || norm(role) === norm(r[title]) || (education && row.level && inferredLevel(r[title]) === row.level)));
+        if (candidates.length === 1 && !used.has(candidates[0])) { row.record = candidates[0]; used.add(row.record); }
+        else {
+          row.blocked = true;
+          // Reserve possible records for an unresolved prefill rather than duplicating them in a blank row.
+          const reserved = candidates.length ? candidates : anchor ? records.filter((r) => orgMatches(anchor, r[org])) : [];
+          reserved.forEach((r) => used.add(r));
+        }
+      }
+      for (const row of rowsOfType) {
+        if (!row.record && !row.blocked) {
+          const remaining = records.filter((r) => !used.has(r) && (!row.level || inferredLevel(r[title]) === row.level));
+          // Repeated rows in one list are filled most-recent-first. Labelled levels still constrain the choice.
+          row.record = remaining[0];
+          if (row.record) used.add(row.record);
+        }
+        for (const f of row.fields) {
+          const kind = kinds.get(f), key = historyKey(f, kind, section);
+          const value = key && row.record?.[key];
+          // Inexact month/year selectors ("To") don't tell us whether they take months or years.
+          const usable = value !== undefined && value !== "" && (typeof value !== "boolean" || value) &&
+            (!/month|year/.test(key) || !CHOICE(f.kind)) &&
+            !(f.kind === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(String(value)));
+          result.set(f, { usable, value, note: row.blocked ? "Check this history row. The prefilled details are ambiguous or duplicated." : row.record ? "No verified value for this field" : "No unused profile entry for this row" });
+        }
+      }
+    }
+    return result;
+  }
+  function addressScope(f) {
+    const scope = f.el?.closest("[data-address-type],fieldset,[role=group]");
+    const desc = norm([f.label, f.name, scope?.getAttribute("data-address-type"), scope?.getAttribute("aria-label"), textOf(scope?.querySelector(":scope > legend"))].join(" "));
+    if (/permanent|home address|homeaddress/.test(desc)) return "permanent_address";
+    if (/current|present|mailing|residential|correspondence/.test(desc)) return "current_address";
+    return "";
+  }
+  function addressValue(f, kind, profile) {
+    const scope = addressScope(f);
+    const place = profile[scope || "current_address"] || {};
+    const label = norm(`${f.label} ${f.autocomplete || ""}`);
+    if (kind === "address") {
+      if (/line ?2|address2|address line2/.test(label)) return place.line2;
+      if (/street address/.test(label) && f.kind === "textarea") return [place.line1, place.line2].filter(Boolean).join("\n");
+      return place.line1;
+    }
+    if (kind === "pincode") return place.postal_code;
+    if (scope || place[kind]) {
+      if (place[kind]) return place[kind];
+      // The legacy city is only a current-location fallback, never a home address.
+      if (scope === "permanent_address") return undefined;
+    }
+    return valueFor(kind, profile, f);
+  }
+  function listValues(kind, f, profile) {
+    if (kind === "industries" && /^current\b/i.test(f.label)) {
+      const role = profile.employment_history?.find((r) => r.current);
+      return role?.industry ? [role.industry] : [];
+    }
+    return profile[kind] || [];
+  }
   /** Decide what each field gets. Returns [{field, kind, value, source, status}] without touching the page. */
   function plan(fields, profile, ctx = {}) {
     const hasPhoneCode = fields.some((f) => classify(f) === "phone_code");
     const items = [];
+    const kinds = new Map(fields.map((f) => [f, classify(f)]));
+    const history = historyAssignments(fields, kinds, profile);
+    const genericSlots = new Set();
     for (const f of fields) {
-      const kind = classify(f);
+      const kind = kinds.get(f);
       const it = { field: f, kind, value: undefined, source: null, status: "skip" };
       const current = f.kind === "select" ? selectedText(f.el) : f.kind === "checkbox" ? f.el.checked : f.kind === "radio" || f.kind === "checkgroup" ? f.group.some((g) => g.checked) : f.kind === "file" ? f.el.files?.length > 0 : f.kind === "contenteditable" ? textOf(f.el) : f.el.value;
       it.current = current;
+      if (kind === "verify_cc" || /captcha|verification code|one time password/.test(norm(`${f.label} ${f.name}`))) {
+        it.status = "check"; it.note = "Verification is left for you"; items.push(it); continue;
+      }
+      if (history.has(f)) {
+        const decision = history.get(f);
+        if (current) { it.status = "ok-existing"; it.note = decision.note.startsWith("Check") ? decision.note : "Kept the existing history value"; }
+        else if (decision.usable) { it.status = "fill"; it.source = "profile"; it.value = decision.value; }
+        else { it.status = "check"; it.note = decision.note; }
+        items.push(it); continue;
+      }
+      if (LIST_FIELDS.has(kind) && f.kind !== "textarea" && (CHOICE(f.kind) || f.kind === "multiselect")) {
+        const want = listValues(kind, f, profile);
+        if (want.length) { it.status = "fill"; it.source = "profile"; it.value = want; }
+        else { it.status = "check"; it.note = "No verified entries in Settings"; }
+        items.push(it); continue;
+      }
+      if (kind === "college" && /school|institute|institution/.test(norm(f.label)) && !/college|university/.test(norm(f.label))) {
+        const level = inferredLevel(f.label);
+        const school = level && profile.education_history?.find((r) => inferredLevel(r.qualification) === level);
+        if (school && !current) { it.status = "fill"; it.source = "profile"; it.value = school.institution; }
+        else { it.status = current ? "ok-existing" : "check"; it.note = current ? "Kept the existing school" : "Which education entry belongs here?"; }
+        items.push(it); continue;
+      }
+      if (["college", "degree", "current_company", "current_title"].includes(kind) && !/\b(current|most recent|present|highest)\b/.test(norm(f.label))) {
+        if (genericSlots.has(kind)) { it.status = current ? "ok-existing" : "check"; it.note = "Repeated field without a clear history row"; items.push(it); continue; }
+        genericSlots.add(kind);
+      }
+      if (/^(from|to|start date|end date)$/.test(norm(f.label)) && CHOICE(f.kind) && f.el?.ownerDocument?.location && platform(f.el.ownerDocument.location) === "zoho") {
+        it.status = current ? "ok-existing" : "check"; it.note = "Verify which history row this date belongs to"; items.push(it); continue;
+      }
       if (kind === "consent") { it.status = "check"; it.note = "Tick this yourself after reading it"; items.push(it); continue; }
       if (kind === "resume") { it.source = "resume"; it.status = "pending"; items.push(it); continue; }
       if (kind === "cover_letter_file" || kind === "file_other") { it.status = "check"; it.note = "Optional upload left for you"; items.push(it); continue; }
       if (kind === "exp_date") { it.status = "check"; it.note = "Work-history date: fill from your resume"; items.push(it); continue; }
       if (kind === "twitter") { it.status = "skip"; items.push(it); continue; }
-      if (kind === "dob" || kind === "address" || kind === "pincode" || kind === "referred_by") { it.status = "check"; it.note = "Not in your profile"; items.push(it); continue; }
+      if (kind === "dob" || kind === "referred_by") { it.status = "check"; it.note = "Not in your profile"; items.push(it); continue; }
       if (kind === "expected_ctc" && profile.expected_ctc_only_when_asked === false) { /* still fill when a field explicitly asks */ }
-      const v = kind ? valueFor(kind, profile, f, { ...ctx, hasPhoneCode }) : undefined;
+      const v = ADDR_FIELDS.has(kind) ? addressValue(f, kind, profile)
+        : kind ? valueFor(kind, profile, f, { ...ctx, hasPhoneCode }) : undefined;
+      if (ADDR_FIELDS.has(kind) && !v && (kind === "pincode" || kind === "address" || addressScope(f))) {
+        it.status = "check"; it.note = current ? "Existing address kept. No verified value in Settings to compare." : "No verified value for this address in Settings"; items.push(it); continue;
+      }
       if (v !== undefined && v !== null && v !== "") {
         it.value = v; it.source = "profile";
         if (current && (f.kind === "radio" || f.kind === "checkgroup")) {
@@ -543,6 +871,7 @@
   async function apply(it, value = it.value) {
     const f = it.field; const k = it.kind;
     try {
+      if (Array.isArray(value) && LIST_FIELDS.has(k)) return await addListValues(f, value, k);
       if (f.kind === "select") return await setSelect(f.el, f.options, value, k);
       if (f.kind === "radio") return await clickChoice(f.group, f.options, value, k);
       if (f.kind === "checkgroup") { const ok = await clickChoice(f.group, f.options, value, k); return ok; }

@@ -58,7 +58,7 @@ const LABELS: [string, string, K][] = [
   ["Have you previously worked at or consulted for GitLab?", "combobox", null], ["Do you have a relative/ family member working currently in Groww?", "combobox", null],
   ["Do you reside in the United States or Canada?", "combobox", null], ["What is your GitLab username?", "text", null], ["Why do you want to work here?", "textarea", null],
   ["Why should you be hired for this role?", "textarea", null], ["Describe a challenging project you worked on.", "textarea", null], ["Summary", "textarea", null],
-  ["SMS", "radio", null], ["Current Career Stage", "combobox", null], ["Current Industry", "combobox", null], ["Do you have a two-wheeler?", "radio", null], ["Are you at least 18 years of age?", "radio", null],
+  ["SMS", "radio", null], ["Current Career Stage", "combobox", null], ["Current Industry", "combobox", "industries"], ["Do you have a two-wheeler?", "radio", null], ["Are you at least 18 years of age?", "radio", null],
   ["What interests you about working for this company?", "textarea", null], ["Message to the Hiring Team", "textarea", null], ["Do you have a laptop with a working internet connection?", "textarea", null],
   ["Please describe your current company's tech stack", "textarea", null], ["Which phone do you use?", "radio", null], ["Have you worked with a company in our city?", "radio", null],
 ];

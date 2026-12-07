@@ -37,7 +37,7 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const router = useRouter();
-  const goInbox = (tab: "unread"|"unmatched") => router.push(`/inbox?tab=${tab}`);
+  const goInbox = () => router.push("/inbox?tab=action");
   const [unmatchedCount] = useState(unmatched);
   useEffect(() => { const v = new URLSearchParams(window.location.search).get("view"); if (v) setView(v); }, []);
   const today = todayIST();
@@ -93,7 +93,7 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
   return (
     <Shell onAdd={() => setAdding(true)} slackThread={slackThread}>
       <StatStrip jobs={jobs} unmatched={unmatchedCount} active={view}
-        onSelect={(k) => { if (k === "mail") { goInbox(unmatchedCount ? "unmatched" : "unread"); return; } setShowArchived(false); setView(k); }} />
+        onSelect={(k) => { if (k === "mail") { goInbox(); return; } setShowArchived(false); setView(k); }} />
 
       <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
         <div>
@@ -118,7 +118,7 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
                 <UserRound className="size-3.5" />Ask for a referral at {j.company}
               </button>
             ))}
-            {unmatchedCount > 0 && <button onClick={() => goInbox("unmatched")} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium ring-1 ring-amber-200 text-amber-800 hover:bg-amber-50"><Inbox className="size-3.5" />{unmatchedCount} job email{unmatchedCount > 1 ? "s" : ""} not matched to a company yet</button>}
+            {unmatchedCount > 0 && <button onClick={() => goInbox()} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium ring-1 ring-amber-200 text-amber-800 hover:bg-amber-50"><Inbox className="size-3.5" />{unmatchedCount} email{unmatchedCount > 1 ? "s" : ""} need{unmatchedCount > 1 ? "" : "s"} your action (not linked to a job)</button>}
           </div>
         </section>
       )}

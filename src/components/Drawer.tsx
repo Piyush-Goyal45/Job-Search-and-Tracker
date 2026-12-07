@@ -7,10 +7,11 @@ import { Button, copyText, cx, fmtDate, fmtDateTime, inputCls, MatchPill, Platfo
 
 type Detail = {
   jd_text: string | null;
-  emails: { id: string; from_addr: string; subject: string; snippet: string; received_at: string; kind: string; needs_review: boolean }[];
+  emails: { id: string; from_addr: string; from_name: string | null; subject: string; snippet: string; received_at: string; kind: string; needs_review: boolean; category: string | null; summary: string | null; due_text: string | null; action_link: string | null; done_at: string | null }[];
   events: { id: string; actor: string; type: string; detail: Record<string, unknown> | null; created_at: string }[];
 };
 const TABS = ["Overview", "Resume", "Answers", "Referrals", "Emails", "Job description", "Timeline"] as const;
+const CAT_LABEL: Record<string, string> = { action: "Needs your action", update: "Update", receipt: "Application receipt" };
 const KIND: Record<string, string> = { applied_ack: "Application received", assessment: "Assessment", interview: "Interview", rejection: "Rejection", offer: "Offer", other: "Other" };
 const REF_STATUS = [["to_contact", "Not contacted"], ["sent", "Message sent"], ["replied", "Replied"], ["referred", "Referred"], ["no_reply", "No reply"]];
 
@@ -128,23 +129,27 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
             <div className="space-y-3">
               {!detail && <Loader2 className="size-5 animate-spin text-slate-400" />}
               {detail && !detail.emails.length && <Empty icon={<Mail className="size-5" />}>No emails linked yet. Gmail sync attaches recruiter emails here automatically.</Empty>}
-              {detail?.emails.map((m) => (
-                <div key={m.id} className={cx("rounded-xl border p-3", m.needs_review ? "border-rose-200 bg-rose-50/40" : "border-slate-200")}>
+              {detail?.emails.map((m) => {
+                const action = m.category === "action" && !m.done_at;
+                return <div key={m.id} data-testid="drawer-email" className={cx("rounded-xl border p-3", action ? "border-rose-200 bg-rose-50/40 dark:bg-rose-500/5" : "border-slate-200")}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{KIND[m.kind]}</span>
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{CAT_LABEL[m.category ?? ""] ?? KIND[m.kind]}{m.done_at ? " · done" : ""}</span>
                     <span className="text-xs text-slate-400">{fmtDateTime(m.received_at)}</span>
                   </div>
                   <p className="mt-1 font-medium">{m.subject}</p>
-                  <p className="text-xs text-slate-500">{m.from_addr}</p>
-                  {m.snippet && <p className="mt-1 text-sm text-slate-600">{m.snippet}</p>}
-                  {m.needs_review && (
-                    <Button size="sm" className="mt-2" onClick={async () => {
-                      await fetch(`/api/emails/${m.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ needs_review: false }) });
-                      await Promise.all([loadDetail(), reload()]); toast("Marked as reviewed");
-                    }}>Mark reviewed</Button>
-                  )}
-                </div>
-              ))}
+                  <p className="text-xs text-slate-500">{m.from_name ? `${m.from_name} · ` : ""}{m.from_addr}</p>
+                  {m.summary ? <p className="mt-1 text-sm text-slate-700">{m.summary}{m.due_text ? <span className="font-medium"> · Due {m.due_text}</span> : null}</p>
+                    : m.snippet && <p className="mt-1 text-sm text-slate-600">{m.snippet}</p>}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <a href={`/inbox?id=${m.id}`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50">Read full email</a>
+                    {m.action_link && <a href={m.action_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50">Open link</a>}
+                    {action && <Button size="sm" onClick={async () => {
+                      await fetch(`/api/emails/${m.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done: true }) });
+                      await Promise.all([loadDetail(), reload()]); toast("Marked done");
+                    }}>Mark done</Button>}
+                  </div>
+                </div>;
+              })}
             </div>
           )}
 

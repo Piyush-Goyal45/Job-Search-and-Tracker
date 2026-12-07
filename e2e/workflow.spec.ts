@@ -1,29 +1,59 @@
 import { expect, test } from "@playwright/test";
 import { login, row } from "./helpers";
 
-test("W1 inbox page: link an unmatched email, then read / not read sections", async ({ page }) => {
+test("W1 inbox: Needs action first, full Gmail-style reader, mark done, move and link", async ({ page }) => {
   test.setTimeout(90_000);
   await login(page);
+  await expect(page.getByTestId("stat-mail-value")).toHaveText("2");   // unlinked action emails; receipts and noise don't count
   const fetched=page.waitForResponse((r)=>r.url().endsWith("/api/emails") && r.request().method()==="GET",{timeout:35_000});
   await page.getByTestId("stat-mail").click();
-  await expect(page).toHaveURL(/\/inbox\?tab=unmatched/);
+  await expect(page).toHaveURL(/\/inbox\?tab=action/);
   expect((await fetched).ok()).toBeTruthy();
-  await expect(page.getByRole("button",{name:"Check Gmail"})).toBeVisible();
-  const unmatched=page.getByTestId("inbox-mail").filter({hasText:"Software Engineer application received"});
-  await expect(unmatched).toBeVisible();
-  const select=unmatched.getByRole("combobox",{name:/Link .* to job/});
+  await expect(page.getByTestId("inbox-count-action")).toHaveText("2");
+  const list=page.getByTestId("inbox-mail");
+  await expect(list.filter({hasText:"Thank you for applying"})).toHaveCount(0);           // receipt is not in Needs action
+  await expect(list.filter({hasText:"recruiters can"})).toHaveCount(0);                    // Naukri nudge is not either
+  await expect(list.filter({hasText:"Next steps for your application"})).toContainText("dot is reading");
+  await list.filter({hasText:"Online assessment for Software Engineer"}).click();
+  const reader=page.getByTestId("inbox-reader");
+  await expect(reader.getByTestId("reader-subject")).toHaveText("Online assessment for Software Engineer");
+  await expect(reader.getByTestId("reader-from-name")).toHaveText("Priya Nair");
+  await expect(reader.getByTestId("reader-from-addr")).toHaveText("<priya@acme-talent.example>");
+  await expect(reader.getByTestId("reader-date")).toContainText(/ago\)/);
+  await expect(reader.getByTestId("reader-summary")).toContainText("HackerRank online assessment");
+  await expect(reader.getByTestId("reader-summary")).toContainText("Due: 10 Dec 2026, 11:59 PM IST");
+  await expect(reader.getByTestId("reader-action-link")).toHaveAttribute("href","https://www.hackerrank.com/test/acme-sde");
+  await reader.getByTestId("reader-details-toggle").click();
+  await expect(reader.getByTestId("reader-details")).toContainText("hiring@acme-talent.example");
+  await expect(reader.getByTestId("reader-details")).toContainText("candidate@example.com");
+  const frame=page.frameLocator("[data-testid=reader-frame]");
+  await expect(frame.getByText("Please complete the")).toBeVisible();
+  await expect(frame.locator("body")).not.toContainText("hacked");                          // email scripts never run
+  await expect(frame.getByRole("link",{name:"Start the test"})).toHaveAttribute("href","https://www.hackerrank.com/test/acme-sde");
+  await expect(reader.getByTestId("reader-attachments")).toContainText("Assessment_Guide.pdf");
+  await expect(reader.getByTestId("open-in-gmail")).toHaveAttribute("href",/^https:\/\/mail\.google\.com\/mail\/.*#all\/[0-9a-f]+$/);
+  // Link it to a job, then mark it done: it leaves Needs action and shows in Done.
+  const select=reader.getByTestId("reader-link-job");
   const value=await select.locator("option").filter({hasText:"Bain & Company"}).first().getAttribute("value");
   await select.selectOption(value!);
-  await expect(page.getByText("Nothing here.")).toBeVisible();
-  await page.getByTestId("inbox-tab-unread").click();
-  const msg=page.getByTestId("inbox-mail").filter({hasText:"Software Engineer application received"});
-  await expect(msg.getByRole("button",{name:/Bain & Company/})).toBeVisible();
-  await msg.getByRole("button",{name:"Mark read"}).click();
-  await expect(page.getByTestId("inbox-mail").filter({hasText:"Software Engineer application received"})).toHaveCount(0);
-  await page.getByTestId("inbox-tab-read").click();
-  const read=page.getByTestId("inbox-mail").filter({hasText:"Software Engineer application received"});
-  await expect(read.getByRole("button",{name:"Mark not read"})).toBeVisible();
-  await expect(read.getByTestId("open-in-gmail")).toHaveAttribute("href",/^https:\/\/mail\.google\.com\/mail\/.*#all\/[0-9a-f]+$/);
+  await expect(reader.getByRole("button",{name:/Bain & Company/})).toBeVisible();
+  await reader.getByTestId("reader-done").click();
+  await expect(page.getByTestId("inbox-count-action")).toHaveText("1");
+  await page.getByTestId("inbox-tab-done").click();
+  await list.filter({hasText:"Online assessment for Software Engineer"}).click();
+  await page.getByTestId("inbox-reader").getByTestId("reader-undo").click();
+  await expect(page.getByTestId("inbox-count-action")).toHaveText("2");
+  // Correcting the sort by hand: move the pending one to Receipts.
+  await page.getByTestId("inbox-tab-action").click();
+  await list.filter({hasText:"Next steps for your application"}).click();
+  await page.getByTestId("inbox-reader").getByTestId("reader-category").selectOption("receipt");
+  await expect(page.getByTestId("inbox-count-action")).toHaveText("1");
+  await page.getByTestId("inbox-tab-receipt").click();
+  await expect(list.filter({hasText:"Next steps for your application"})).toBeVisible();
+  await page.getByTestId("inbox-tab-noise").click();
+  await expect(list.filter({hasText:"recruiters can"})).toBeVisible();
+  await page.getByTestId("inbox-tab-update").click();
+  await expect(list.filter({hasText:"Update on your application"})).toBeVisible();
 });
 
 test("W2 Couldn’t apply saves reason and retry from Home without an applied date", async ({ page }) => {
@@ -77,6 +107,7 @@ test("W5 Gmail rules avoid ambiguous job titles and skip promotions", async () =
   expect(identify("jobs-noreply@linkedin.com","Application sent to ExampleLabs","Frontend Developer",companies,jobs)).toMatchObject({jobId:"a",exact:true});
   expect(identify("jobs-noreply@linkedin.com","Application sent to ExampleLabs","",companies,jobs,"https://www.linkedin.com/jobs/view/4497612704/")).toMatchObject({jobId:"b",exact:true});
   expect(identify("promo@example.com","Job alert: New jobs","",companies,jobs)).toBeNull();
+  expect(identify("notifications@example.com", "Your next step", "Please complete your online assessment", companies, jobs)).not.toBeNull();
   expect(mailStage("interview","applied_ack")).toBeUndefined();
   expect(mailStage("blocked","applied_ack")).toBe("applied");
 });
@@ -92,15 +123,36 @@ test("W6 an application receipt is never read as an interview", async () => {
   expect(classify("Hello","Check out 5 interview tips for developers")).toBe("other");
 });
 
-test("W7 inbox is a full page with three sections and Gmail links", async ({ page }) => {
+test("W7 inbox sections, search and Gmail links", async ({ page }) => {
   await login(page);
   await page.goto("/inbox");
-  for (const t of ["unread","read","unmatched"]) await expect(page.getByTestId(`inbox-tab-${t}`)).toBeVisible();
-  await page.getByTestId("inbox-tab-unmatched").click();
-  await expect(page).toHaveURL(/tab=unmatched/);
+  for (const k of ["action","update","receipt","done","noise","all"]) await expect(page.getByTestId(`inbox-tab-${k}`)).toBeVisible();
+  await page.getByTestId("inbox-tab-all").click();
+  await expect(page).toHaveURL(/tab=all/);
+  await expect(page.getByTestId("inbox-mail").filter({hasText:"recruiters can"})).toHaveCount(0);   // noise stays out of All mail
+  await page.getByTestId("inbox-search").fill("Bain Talent");
+  await expect(page.getByTestId("inbox-mail")).toHaveCount(1);
   const { gmailLink }=await import("../src/lib/gmail-link");
   expect(gmailLink("1883819641861999800","me@example.com")).toBe("https://mail.google.com/mail/?authuser=me%40example.com#all/" + BigInt("1883819641861999800").toString(16));
   expect(gmailLink("not-an-id")).toBeNull();
+});
+
+test("W7b triage rules: receipts and platform nudges never need action, real requests always reach it", async () => {
+  const { triage }=await import("../src/lib/gmail-rules");
+  const t=(f:string,s:string,b="")=>triage(f,s,b);
+  expect(t("jobs-noreply@linkedin.com","Vishal, your application was sent to Postman")).toEqual({category:"receipt",certain:true});
+  expect(t("indeedapply@indeed.com","Indeed Application: Web Developer")).toEqual({category:"receipt",certain:true});
+  expect(t("resumenc@naukri.com","Vishal, recruiters can’t see you!!")).toEqual({category:"noise",certain:true});
+  expect(t("team@mercor.com","Your profile is live — Full-Stack Engineer Talent Network")).toEqual({category:"noise",certain:true});
+  expect(t("reviews@ambitionbox.com","⭐ Reviews & Salaries of Infinite Computer Solutions")).toEqual({category:"noise",certain:true});
+  // A receipt that also asks him to take a test goes to the AI and stays visible meanwhile.
+  expect(t("noreply@acme.com","Thank you for applying","Next, please complete the online assessment on HackerRank within 3 days.")).toEqual({category:"action",certain:false});
+  expect(t("priya@acme.com","Interview invitation: SDE-1","We'd like to invite you to a technical interview.")).toEqual({category:"action",certain:false});
+  expect(t("no-reply@outlier.ai","Time for your skills assessment!")).toEqual({category:"action",certain:false});
+  // A platform email whose subject mentions an interview is never hidden.
+  expect(t("resumenc@naukri.com","Interview scheduled with Acme")).toEqual({category:"action",certain:false});
+  expect(t("resumenc@naukri.com","Your profile is live","Please complete your online assessment on HackerRank.")).toEqual({category:"action",certain:false});
+  expect(t("talent@acme.com","Your application","Unfortunately we will not be moving forward.").category).toBe("update");
 });
 
 test("W8 Home shows application stats (today, week, total, platforms)", async ({ page }) => {
@@ -313,4 +365,18 @@ test("application profile edits survive reload and reach the extension without r
   expect(profile.unlabeled_address).toBe("permanent");
   expect(profile.skill_aliases).toEqual(["React | ReactJS | React.js"]);
   expect(profile.resume_facts).toBeUndefined();
+});
+
+test("W15 phone: inbox list then full email, never wider than the screen", async ({ browser }) => {
+  const ctx=await browser.newContext({ viewport:{ width:390, height:844 } });
+  const page=await ctx.newPage();
+  await login(page);
+  await page.goto("/inbox?tab=action");
+  await page.getByTestId("inbox-mail").filter({hasText:"Online assessment for Software Engineer"}).click();
+  await expect(page.getByTestId("inbox-reader")).toBeVisible();
+  await expect(page.frameLocator("[data-testid=reader-frame]").getByText("Please complete the")).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("button",{name:"Back to list"}).click();
+  await expect(page.getByTestId("inbox-mail").first()).toBeVisible();
+  await ctx.close();
 });

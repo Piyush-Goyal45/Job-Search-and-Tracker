@@ -24,3 +24,12 @@ export function fitScore(j: Pick<JobRow, "match_pct" | "priority" | "experience"
   return Math.round(s * 10) / 10;
 }
 export const byFit = <T extends Parameters<typeof fitScore>[0]>(a: T, b: T) => fitScore(b) - fitScore(a);
+
+type ReadySortable = Parameters<typeof fitScore>[0] & Pick<JobRow, "id" | "updated_at" | "ready_fit_tier">;
+
+export const byReadyFit = (a: ReadySortable, b: ReadySortable) =>
+  b.ready_fit_tier - a.ready_fit_tier ||
+  (b.match_pct ?? -1) - (a.match_pct ?? -1) ||
+  byFit(a, b) ||
+  b.updated_at.localeCompare(a.updated_at) ||
+  a.id.localeCompare(b.id);

@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { candidateYears, readyFitTier } from "./ready-fit";
 
 export type JobRow = {
   id: string; company: string; company_id: string | null; title: string; platform: string; url: string; apply_url: string | null;
@@ -11,6 +12,7 @@ export type JobRow = {
   referrals: { id: string; name: string; title: string | null; linkedin_url: string | null; reason: string | null; message: string | null; status: string; sent_at: string | null }[];
   new_emails: number;
   email_count: number;
+  ready_fit_tier: number;
 };
 
 export async function listJobs(): Promise<JobRow[]> {
@@ -18,7 +20,8 @@ export async function listJobs(): Promise<JobRow[]> {
     select j.id, coalesce(c.name, '—') as company, j.company_id, j.title, j.platform, j.url, j.apply_url, j.location, j.work_mode,
       j.experience, j.match_pct, j.why_fit, j.gaps, to_char(j.posted_at, 'YYYY-MM-DD') as posted_at, j.applicants, j.easy_apply, j.is_open,
       j.stage, j.blocked_reason, j.salary_text, j.salary_source_url, j.priority, j.resume_plan, j.applied_at, to_char(j.follow_up_at, 'YYYY-MM-DD') as follow_up_at, j.notes, j.archived,
-      j.created_by, j.created_at, j.updated_at,
+      j.created_by, j.created_at, j.updated_at, j.jd_text,
+      (select value->>'total_experience' from app_settings where key = 'profile') as candidate_experience,
       coalesce((select json_agg(json_build_object('id', r.id, 'label', r.label, 'filename', r.filename, 'created_at', r.created_at,
         'base_score', r.base_score, 'tailored_score', r.tailored_score, 'reviewer_decision', r.reviewer_decision,
         'report', r.report,
@@ -39,7 +42,10 @@ export async function listJobs(): Promise<JobRow[]> {
     from jobs j left join companies c on c.id = j.company_id
     order by j.archived, coalesce(j.priority, 9), j.created_at desc`;
   return rows.map((r) => {
-    const o: Record<string, unknown> = { ...r };
+    const { jd_text, candidate_experience, ...fields } = r;
+    const job = fields as unknown as JobRow;
+    const tier = readyFitTier({ ...job, jd_text: jd_text as string | null }, candidateYears(String(candidate_experience ?? "")));
+    const o: Record<string, unknown> = { ...fields, ready_fit_tier: tier };
     for (const k of Object.keys(o)) if (o[k] instanceof Date) o[k] = (o[k] as Date).toISOString();
     return o;
   }) as unknown as JobRow[];

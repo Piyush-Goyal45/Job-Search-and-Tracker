@@ -77,22 +77,49 @@ export async function keyStatus(all?: Record<string, unknown>): Promise<Record<A
   })) as never;
 }
 
-// ---- extension token: shown once, stored as a SHA-256 hash ----
+// ---- extension tokens: several at once (one per browser), each shown once and stored as a SHA-256 hash ----
+// Older single-token settings ("extension_token", "dot_extension_token") keep working and are listed too.
 const hash = (t: string) => createHash("sha256").update(t).digest("hex");
-export async function newExtensionToken() {
-  const token = "cr_" + randomBytes(24).toString("base64url");
-  await setSetting("extension_token", { hash: hash(token), last4: token.slice(-4), created_at: new Date().toISOString() });
-  return token;
+type StoredToken = { id: string; name: string; hash: string; last4: string; created_at: string };
+export type TokenInfo = Omit<StoredToken, "hash">;
+const LEGACY: Record<string, string> = { extension_token: "Chrome extension", dot_extension_token: "dot's browser" };
+async function storedTokens(all?: Record<string, unknown>): Promise<StoredToken[]> {
+  const a = all ?? (await allSettings());
+  const legacy = Object.entries(LEGACY).flatMap(([key, name]) => {
+    const t = a[key] as { hash?: string; last4?: string; created_at?: string } | undefined;
+    return t?.hash ? [{ id: `legacy:${key}`, name, hash: t.hash, last4: t.last4 ?? "", created_at: t.created_at ?? "" }] : [];
+  });
+  return [...legacy, ...(((a.extension_tokens as StoredToken[] | undefined) ?? []).filter((t) => t?.hash))];
 }
-export async function extensionTokenInfo(all?: Record<string, unknown>) {
-  const t = await getSetting<{ last4: string; created_at: string }>("extension_token", all);
-  return t ? { last4: t.last4, created_at: t.created_at } : null;
+export async function newExtensionToken(name?: string) {
+  const token = "cr_" + randomBytes(24).toString("base64url");
+  const list = ((await getSetting<StoredToken[]>("extension_tokens")) ?? []);
+  const entry: StoredToken = { id: randomBytes(8).toString("hex"), name: (name ?? "").trim().slice(0, 60) || "Chrome extension",
+    hash: hash(token), last4: token.slice(-4), created_at: new Date().toISOString() };
+  await setSetting("extension_tokens", [...list, entry]);
+  return { token, id: entry.id };
+}
+export async function listExtensionTokens(all?: Record<string, unknown>): Promise<TokenInfo[]> {
+  return (await storedTokens(all)).map((t) => ({ id: t.id, name: t.name, last4: t.last4, created_at: t.created_at }));
+}
+export async function revokeExtensionToken(id: string) {
+  if (id.startsWith("legacy:")) {
+    const key = id.slice("legacy:".length);
+    if (!(key in LEGACY)) return false;
+    const r = await sql`delete from app_settings where key = ${key}`; return r.count > 0;
+  }
+  const list = ((await getSetting<StoredToken[]>("extension_tokens")) ?? []);
+  const next = list.filter((t) => t.id !== id);
+  if (next.length === list.length) return false;
+  await setSetting("extension_tokens", next); return true;
 }
 export async function checkExtensionToken(header: string | null) {
   const token = header?.replace(/^Bearer\s+/i, "").trim();
   if (!token || !token.startsWith("cr_")) return false;
-  const t = await getSetting<{ hash: string }>("extension_token");
-  if (!t) return false;
-  const a = Buffer.from(hash(token)), b = Buffer.from(t.hash);
-  return a.length === b.length && timingSafeEqual(a, b);
+  const a = Buffer.from(hash(token));
+  for (const t of await storedTokens()) {
+    const b = Buffer.from(t.hash);
+    if (a.length === b.length && timingSafeEqual(a, b)) return true;
+  }
+  return false;
 }

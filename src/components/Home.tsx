@@ -18,13 +18,13 @@ const selectCls = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm
 const VIEWS = [
   { key: "active", label: "All active" },
   { key: "ready", label: "Ready to apply" },
-  { key: "verify", label: "To verify" },
-  { key: "tailoring", label: "Tailoring" },
-  { key: "blocked", label: "Couldn’t apply" },
   { key: "applied", label: "Applied" },
+  { key: "blocked", label: "Couldn’t apply" },
+  { key: "tailoring", label: "Tailoring" },
+  { key: "verify", label: "To verify" },
+  { key: "saved", label: "Saved" },
   { key: "process", label: "In process" },
   { key: "closed", label: "Closed" },
-  { key: "saved", label: "Saved" },
 ] as const;
 
 export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; unmatched: number; slackThread?: string }) {

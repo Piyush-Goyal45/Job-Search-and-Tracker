@@ -27,10 +27,18 @@ test("To verify queue highlights jobs, explains what to verify, and moves cleanl
   await expect(row).toBeVisible();
   await expect(row.getByTestId("verify-reason")).toHaveText(["Check if still open", "Check tech stack"]);
 
-  // Drawer shows "What to verify" box
+  // Drawer shows resume banner and "What to verify" box at top of Overview
   await row.click();
+  await expect(page.getByTestId("drawer-resume-banner")).toContainText("No resume attached");
   await expect(page.getByTestId("drawer-verify-box")).toContainText("Check if still open");
   await expect(page.getByTestId("drawer-verify-box")).toContainText("Check tech stack");
+  await page.getByTestId("drawer-close").click();
+
+  // Seeded Ready job (Bain) shows "Use original resume" + PDF download at top of Overview
+  await page.getByTestId("stat-ready").click();
+  await page.locator('[data-testid="job-row"][data-company="Bain & Company"]').click();
+  await expect(page.getByTestId("drawer-resume-banner")).toContainText("Use original resume");
+  await expect(page.getByTestId("drawer-resume-banner")).toContainText("vishal_sharma_resume.pdf");
   await page.getByTestId("drawer-close").click();
 
   // Stage guide explains To verify

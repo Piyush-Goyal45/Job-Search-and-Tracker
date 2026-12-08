@@ -13,15 +13,17 @@ export const sessionSettings = {
   ] },
 };
 
-export async function runAntigravity({ system, task, reasoning }, ms) {
+export async function runAntigravity({ system, task, reasoning, model }, ms) {
   // No app/database/API credentials in the model process environment.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     ["HOME", "PATH", "LANG", "LC_ALL", "USER", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"].includes(key)));
   env.AGY_CLI_DISABLE_AUTO_UPDATE = "true";
   const cwd = await mkdtemp(join(tmpdir(), "dot-answer-"));
+  const modelArgs = model && model !== "default" ? ["--model", model] : [];
   try {
     return await new Promise((resolve, reject) => {
       const child = spawn("agy", ["--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json",
+        ...modelArgs,
         "--print-timeout", `${Math.ceil(ms / 1000)}s`, "--effort", reasoning === "off" ? "low" : reasoning,
         "--settings", JSON.stringify(sessionSettings), "--log-file", join(cwd, "agy.log")],
       { cwd, env, stdio: ["pipe", "pipe", "ignore"], detached: true });

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlarmClock, Archive, CheckCircle2, Inbox, Search, UserRound } from "lucide-react";
+import { AlarmClock, Archive, CheckCircle2, Inbox, Search, ShieldAlert, UserRound } from "lucide-react";
 import { STAGES, TERMINAL_STAGES } from "@/lib/stages";
 import { byFit, byReadyFit } from "@/lib/fit";
 import { AddJobModal } from "./AddJobModal";
@@ -18,6 +18,7 @@ const selectCls = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm
 const VIEWS = [
   { key: "active", label: "All active" },
   { key: "ready", label: "Ready to apply" },
+  { key: "verify", label: "To verify" },
   { key: "tailoring", label: "Tailoring" },
   { key: "blocked", label: "Couldn’t apply" },
   { key: "applied", label: "Applied" },
@@ -44,6 +45,7 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
 
   const live = jobs.filter((j) => !j.archived);
   const due = live.filter((j) => j.follow_up_at && j.follow_up_at <= today && !TERMINAL_STAGES.includes(j.stage as never));
+  const toVerify = live.filter((j) => j.stage === "verify");
   const toContact = live.filter((j) => ["tailoring", "ready", "saved"].includes(j.stage) && j.referrals.some((r) => r.status === "to_contact"));
 
 
@@ -104,10 +106,16 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
 
       <ApplyStats jobs={live} />
 
-      {(due.length > 0 || toContact.length > 0 || unmatchedCount > 0) && (
+      {(due.length > 0 || toVerify.length > 0 || toContact.length > 0 || unmatchedCount > 0) && (
         <section className="mb-5 rounded-2xl bg-gradient-to-r from-amber-50 to-rose-50 ring-1 ring-amber-200/70 p-4" data-testid="attention">
           <p className="text-sm font-semibold text-amber-900 mb-2">Needs attention</p>
           <div className="flex flex-wrap gap-2">
+            {toVerify.length > 0 && (
+              <button onClick={() => { setShowArchived(false); setView("verify"); }} data-testid="attention-verify"
+                className="inline-flex items-center gap-1.5 rounded-full bg-fuchsia-600 px-3 py-1 text-xs font-semibold text-white shadow-sm hover:bg-fuchsia-700">
+                <ShieldAlert className="size-3.5" />{toVerify.length} job{toVerify.length > 1 ? "s" : ""} to verify
+              </button>
+            )}
             {due.map((j) => (
               <button key={j.id} onClick={() => setOpenId(j.id)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium ring-1 ring-rose-200 text-rose-700 hover:bg-rose-50">
                 <AlarmClock className="size-3.5" />Follow up {j.company} · {relDay(j.follow_up_at)}
@@ -125,12 +133,22 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
 
       <section className="mb-3 space-y-3">
         <div className="flex gap-1 overflow-x-auto scrollbar-thin rounded-xl bg-white p-1 ring-1 ring-slate-200 shadow-sm w-full sm:w-fit sm:max-w-full" role="tablist" data-testid="views">
-          {VIEWS.map((v) => (
-            <button key={v.key} role="tab" aria-selected={!showArchived && view === v.key} onClick={() => { setShowArchived(false); setView(v.key); }}
-              className={cx("whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium", !showArchived && view === v.key ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100")}>
-              {v.label}<span className={cx("ml-1.5 text-xs", !showArchived && view === v.key ? "text-indigo-200" : "text-slate-400")}>{counts(v.key)}</span>
-            </button>
-          ))}
+          {VIEWS.map((v) => {
+            const activeTab = !showArchived && view === v.key;
+            const n = counts(v.key);
+            const highlightVerify = v.key === "verify" && n > 0;
+            return (
+              <button key={v.key} role="tab" aria-selected={activeTab} onClick={() => { setShowArchived(false); setView(v.key); }}
+                className={cx("whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium",
+                  activeTab ? (v.key === "verify" ? "bg-fuchsia-600 text-white" : "bg-indigo-600 text-white")
+                    : highlightVerify ? "bg-fuchsia-50 text-fuchsia-800 ring-1 ring-inset ring-fuchsia-200 hover:bg-fuchsia-100"
+                    : "text-slate-600 hover:bg-slate-100")}>
+                {v.label}<span className={cx("ml-1.5 text-xs",
+                  activeTab ? (v.key === "verify" ? "text-fuchsia-100" : "text-indigo-200")
+                    : highlightVerify ? "text-fuchsia-700 font-semibold" : "text-slate-400")}>{n}</span>
+              </button>
+            );
+          })}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative grow basis-64 max-w-md">
@@ -154,6 +172,11 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
 
       {!showArchived && view === "ready" && filtered.length > 0 && (
         <p className="mb-3 inline-flex items-center gap-1.5 text-sm text-emerald-700"><CheckCircle2 className="size-4" />These have a resume ready. Hit Apply, then set the stage to Applied.</p>
+      )}
+      {!showArchived && view === "verify" && filtered.length > 0 && (
+        <p className="mb-3 inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-50 px-3 py-2 text-sm text-fuchsia-900 ring-1 ring-fuchsia-200" data-testid="verify-banner">
+          <ShieldAlert className="size-4 shrink-0 text-fuchsia-700" />Check each listing for the reason highlighted below, then move it to Ready to apply, Tailoring, or Saved.
+        </p>
       )}
 
       <JobTable jobs={shown} onOpen={setOpenId} onPatch={patchJob} onPatchReferral={patchReferral} />

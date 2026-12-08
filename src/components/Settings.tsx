@@ -19,9 +19,54 @@ const GROUPS: { title: string; fields: [string, string, ("area" | "check")?][] }
     ["expected_ctc_only_when_asked", "Give expected CTC only when a form asks for it", "check"], ["relocation", "Relocation"], ["work_authorization", "Work authorization"], ["needs_sponsorship", "Needs visa sponsorship"],
     ["gender", "Gender"], ["disability", "Disability"], ["why_change", "Why I'm looking to change jobs", "area"], ["extra_notes", "Other facts the AI may use", "area"]] },
 ];
-const DOT_MODELS: Record<string, string[]> = { "dot-claude": ["sonnet", "haiku", "opus"], "dot-codex": ["default"], "dot-antigravity": ["default"] };
+const DOT_MODELS: Record<string, string[]> = {
+  "dot-claude": ["sonnet", "haiku", "opus"],
+  "dot-codex": ["default"],
+  "dot-antigravity": [
+    "default",
+    "gemini-4-neon-low",
+    "gemini-4-neon-medium",
+    "gemini-4-neon-high",
+    "gemini-4-neon-xhigh",
+    "gemini-4-carbon-low",
+    "gemini-4-carbon-medium",
+    "gemini-4-carbon-high",
+    "gemini-4-hydrogen-low",
+    "gemini-4-hydrogen-medium",
+    "gemini-4-hydrogen-high",
+    "gemini-4-hydrogen-xhigh",
+    "claude-sonnet-5-5-low",
+    "claude-sonnet-5-5-medium",
+    "claude-sonnet-5-5-high",
+    "claude-opus-5-5-low",
+    "claude-opus-5-5-medium",
+    "claude-opus-5-5-high",
+  ],
+};
 const isDot = (p: string) => p in DOT_MODELS;
-const DOT_MODEL_LABEL: Record<string, string> = { sonnet: "Sonnet (recommended)", haiku: "Haiku (fastest)", opus: "Opus (best, slowest)", default: "Default" };
+const DOT_MODEL_LABEL: Record<string, string> = {
+  sonnet: "Sonnet (recommended)",
+  haiku: "Haiku (fastest)",
+  opus: "Opus (best, slowest)",
+  default: "Default",
+  "gemini-4-neon-low": "Gemini 4 Neon (Low)",
+  "gemini-4-neon-medium": "Gemini 4 Neon (Medium)",
+  "gemini-4-neon-high": "Gemini 4 Neon (High)",
+  "gemini-4-neon-xhigh": "Gemini 4 Neon (XHigh)",
+  "gemini-4-carbon-low": "Gemini 4 Carbon (Low)",
+  "gemini-4-carbon-medium": "Gemini 4 Carbon (Medium)",
+  "gemini-4-carbon-high": "Gemini 4 Carbon (High)",
+  "gemini-4-hydrogen-low": "Gemini 4 Hydrogen (Low)",
+  "gemini-4-hydrogen-medium": "Gemini 4 Hydrogen (Medium)",
+  "gemini-4-hydrogen-high": "Gemini 4 Hydrogen (High)",
+  "gemini-4-hydrogen-xhigh": "Gemini 4 Hydrogen (XHigh)",
+  "claude-sonnet-5-5-low": "Claude Sonnet 5.5 (Low)",
+  "claude-sonnet-5-5-medium": "Claude Sonnet 5.5 (Medium)",
+  "claude-sonnet-5-5-high": "Claude Sonnet 5.5 (High)",
+  "claude-opus-5-5-low": "Claude Opus 5.5 (Low)",
+  "claude-opus-5-5-medium": "Claude Opus 5.5 (Medium)",
+  "claude-opus-5-5-high": "Claude Opus 5.5 (High)",
+};
 const REASON_LABEL: Record<string, string> = { off: "Off (fastest)", low: "Low", medium: "Medium", high: "High (slowest)" };
 
 export function SettingsPage({ slackThread }: { slackThread?: string }) {

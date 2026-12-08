@@ -8,8 +8,31 @@ export const DOT_PROVIDERS = ["dot-claude", "dot-codex", "dot-antigravity"] as c
 export const PROVIDERS = [...DOT_PROVIDERS, ...API_PROVIDERS] as const;
 export type DotProvider = (typeof DOT_PROVIDERS)[number];
 export const isDot = (p: string): p is DotProvider => (DOT_PROVIDERS as readonly string[]).includes(p);
-/** Models each dot-computer engine accepts. Claude picks a model; the others use their own default. */
-export const DOT_MODELS: Record<DotProvider, string[]> = { "dot-claude": ["sonnet", "haiku", "opus"], "dot-codex": ["default"], "dot-antigravity": ["default"] };
+/** Models each dot-computer engine accepts. Claude and Antigravity pick a model; Codex uses its own default. */
+export const DOT_MODELS: Record<DotProvider, string[]> = {
+  "dot-claude": ["sonnet", "haiku", "opus"],
+  "dot-codex": ["default"],
+  "dot-antigravity": [
+    "default",
+    "gemini-4-neon-low",
+    "gemini-4-neon-medium",
+    "gemini-4-neon-high",
+    "gemini-4-neon-xhigh",
+    "gemini-4-carbon-low",
+    "gemini-4-carbon-medium",
+    "gemini-4-carbon-high",
+    "gemini-4-hydrogen-low",
+    "gemini-4-hydrogen-medium",
+    "gemini-4-hydrogen-high",
+    "gemini-4-hydrogen-xhigh",
+    "claude-sonnet-5-5-low",
+    "claude-sonnet-5-5-medium",
+    "claude-sonnet-5-5-high",
+    "claude-opus-5-5-low",
+    "claude-opus-5-5-medium",
+    "claude-opus-5-5-high",
+  ],
+};
 export type ApiProvider = (typeof API_PROVIDERS)[number];
 export type Provider = (typeof PROVIDERS)[number];
 export const PROVIDER_LABEL: Record<Provider, string> = { gemini: "Google Gemini", anthropic: "Anthropic Claude", openai: "OpenAI", opencode: "OpenCode Zen", "dot-claude": "dot computer · Claude", "dot-codex": "dot computer · ChatGPT (Codex)", "dot-antigravity": "dot computer · Antigravity" };

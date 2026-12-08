@@ -1,6 +1,6 @@
 "use client";
-import { ArrowUpRight, FileDown, Info, Mail, MapPin, Star } from "lucide-react";
-import { STAGES } from "@/lib/stages";
+import { ArrowUpRight, FileDown, Info, Mail, MapPin, ShieldAlert, Star } from "lucide-react";
+import { STAGES, verifyReasons } from "@/lib/stages";
 import type { JobRow } from "./useJobs";
 import { ReferralButton } from "./ReferralPopover";
 import { Button, cx, MatchPill, PlatformBadge, relDay, stageSelectCls, todayIST } from "./ui-extra";
@@ -68,6 +68,7 @@ function FollowUp({ job, onPatch }: { job: JobRow; onPatch: Props["onPatch"] }) 
 }
 
 function CompanyCell({ job }: { job: JobRow }) {
+  const checks = verifyReasons(job.title, job.stage);
   return (
     <div className="min-w-0">
       <div className="flex items-center gap-1.5">
@@ -77,6 +78,15 @@ function CompanyCell({ job }: { job: JobRow }) {
         {job.is_open === false && <span className="rounded bg-zinc-100 px-1 text-[10px] font-semibold text-zinc-500">CLOSED</span>}
       </div>
       <p className="text-sm text-slate-600 truncate" title={job.title}>{job.title}</p>
+      {checks.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-1">
+          {checks.map((c) => (
+            <span key={c} data-testid="verify-reason" className="inline-flex items-center gap-1 rounded-full bg-fuchsia-100 px-2 py-0.5 text-[11px] font-medium text-fuchsia-900 ring-1 ring-inset ring-fuchsia-300">
+              <ShieldAlert className="size-3 shrink-0" />{c}
+            </span>
+          ))}
+        </div>
+      )}
       <p className="text-xs text-slate-500" title="Reported salary">{job.salary_text || "Salary not disclosed"}</p>
     </div>
   );
@@ -105,7 +115,7 @@ export function JobTable({ jobs, onOpen, onPatch, onPatchReferral }: Props) {
           <tbody className="divide-y divide-slate-100">
             {jobs.map((j) => (
               <tr key={j.id} data-testid="job-row" data-job-id={j.id} data-company={j.company} onClick={() => onOpen(j.id)}
-                className={cx("cursor-pointer hover:bg-indigo-50/40 transition", j.archived && "opacity-60")}>
+                className={cx("cursor-pointer transition", j.stage === "verify" ? "bg-fuchsia-50/40 hover:bg-fuchsia-50/80" : "hover:bg-indigo-50/40", j.archived && "opacity-60")}>
                 <td className="px-4 py-3 max-w-0"><CompanyCell job={j} /></td>
                 <td className="px-2 py-3"><PlatformBadge platform={j.platform} /></td>
                 <td className="px-2 py-3"><MatchPill pct={j.match_pct} /></td>
@@ -129,7 +139,7 @@ export function JobTable({ jobs, onOpen, onPatch, onPatchReferral }: Props) {
       {/* mobile */}
       <div className="md:hidden space-y-3" data-testid="jobs-cards">
         {jobs.map((j) => (
-          <div key={j.id} data-testid="job-card" onClick={() => onOpen(j.id)} className={cx("rounded-2xl bg-white ring-1 ring-slate-200 p-4 shadow-sm", j.archived && "opacity-60")}>
+          <div key={j.id} data-testid="job-card" onClick={() => onOpen(j.id)} className={cx("rounded-2xl p-4 shadow-sm ring-1", j.stage === "verify" ? "bg-fuchsia-50/40 ring-fuchsia-300" : "bg-white ring-slate-200", j.archived && "opacity-60")}>
             <div className="flex items-start justify-between gap-2">
               <CompanyCell job={j} />
               <MatchPill pct={j.match_pct} />

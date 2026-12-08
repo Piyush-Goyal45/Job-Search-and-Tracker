@@ -1,0 +1,71 @@
+import { expect, test } from "@playwright/test";
+import { login } from "./helpers";
+
+test("To verify queue highlights jobs, explains what to verify, and moves cleanly to Ready", async ({ page }) => {
+  test.skip(Boolean(process.env.BASE_URL), "Mutates jobs on the isolated test database only");
+  await login(page);
+  const stamp = Date.now();
+  const created = await page.request.post("/api/jobs", {
+    data: {
+      url: `https://example.org/verify-test/${stamp}`,
+      company: "VerifyCheck Labs",
+      title: "Full Stack Developer [Verify open] [Verify: no stack]",
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { id } = await created.json();
+  const moved = await page.request.patch(`/api/jobs/${id}`, { data: { stage: "verify" } });
+  expect(moved.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await expect(page.getByTestId("stat-verify-value")).toHaveText("1");
+  await expect(page.getByTestId("attention-verify")).toContainText("1 job to verify");
+
+  await page.getByTestId("stat-verify").click();
+  await expect(page.getByTestId("verify-banner")).toBeVisible();
+  const row = page.locator('[data-testid="job-row"][data-company="VerifyCheck Labs"]');
+  await expect(row).toBeVisible();
+  await expect(row.getByTestId("verify-reason")).toHaveText(["Check if still open", "Check tech stack"]);
+
+  // Drawer shows "What to verify" box
+  await row.click();
+  await expect(page.getByTestId("drawer-verify-box")).toContainText("Check if still open");
+  await expect(page.getByTestId("drawer-verify-box")).toContainText("Check tech stack");
+  await page.getByTestId("drawer-close").click();
+
+  // Stage guide explains To verify
+  await page.getByRole("button", { name: "Stage guide" }).click();
+  await expect(page.getByText("Needs a quick check before applying")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Board shows highlighted To verify column with reasons
+  await page.goto("/board");
+  const verifyCol = page.getByTestId("col-verify");
+  await expect(verifyCol).toBeVisible();
+  const card = verifyCol.locator('[data-testid="board-card"][data-company="VerifyCheck Labs"]');
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId("verify-reason")).toHaveText(["Check if still open", "Check tech stack"]);
+
+  // Move to Ready from Home and verify count drops to 0
+  await page.goto("/?view=verify");
+  await row.getByTestId("stage-select").selectOption("ready");
+  await expect(page.getByTestId("stat-verify-value")).toHaveText("0");
+});
+
+test("Settings lets you select dot computer Antigravity and pick an Antigravity model", async ({ page }) => {
+  test.skip(Boolean(process.env.BASE_URL), "Mutates settings on the isolated test database only");
+  await login(page);
+  await page.goto("/settings");
+  const provider = page.getByTestId("ai-provider");
+  const model = page.getByTestId("ai-model");
+  await provider.selectOption("dot-antigravity");
+  await expect(model.locator("option[value='gemini-4-neon-medium']")).toHaveCount(1);
+  await expect(model.locator("option[value='claude-sonnet-5-5-medium']")).toHaveCount(1);
+  await model.selectOption("gemini-4-neon-medium");
+  await page.getByTestId("ai-save").click();
+  await expect(page.getByText(/Saved:.*dot computer · Antigravity · gemini-4-neon-medium/)).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId("ai-provider")).toHaveValue("dot-antigravity");
+  await expect(page.getByTestId("ai-model")).toHaveValue("gemini-4-neon-medium");
+});

@@ -12,6 +12,7 @@ export function Shell({ children, onAdd, slackThread }: { children: React.ReactN
   const [guide, setGuide] = useState(false);
   const descriptions: Record<string, string> = {
     saved: "Keep for later or review fit. This is outside the apply queue.",
+    verify: "Needs a quick check before applying — for example, confirming it’s still open, checking the tech stack, or reading the full JD.",
     tailoring: "A role-specific resume is being prepared or reviewed.",
     ready: "The resume is ready. Apply on the listing, then mark it Applied.",
     blocked: "You tried to apply but couldn’t submit. Add a reason and a retry date if useful.",

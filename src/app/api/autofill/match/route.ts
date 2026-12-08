@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   if (search) {   // manual pick from the extension: search company/title among jobs still in play
     const like = `%${search.replace(/[%_]/g, "")}%`;
     const rows = await sql`select j.id, j.title, c.name as company, j.stage, j.platform from jobs j join companies c on c.id=j.company_id
-      where not j.archived and j.stage in ('saved','tailoring','ready','blocked','applied') and (c.name ilike ${like} or j.title ilike ${like})
+      where not j.archived and j.stage in ('saved','verify','tailoring','ready','blocked','applied') and (c.name ilike ${like} or j.title ilike ${like})
       order by (j.stage='ready') desc, j.priority nulls last limit 15`;
     return NextResponse.json({ matches: rows.map((r) => ({ ...r, score: 0 })), confident: false });
   }
@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   const bare = (s: string) => s.replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
   const text = `${q.get("title") ?? ""} ${q.get("company") ?? ""} ${u.pathname.replace(/[-_/]+/g, " ")}`.toLowerCase();
   const rows = await sql`select j.id, j.title, c.name as company, j.url, j.apply_url, j.stage, j.platform from jobs j join companies c on c.id=j.company_id
-    where not j.archived and j.stage in ('saved','tailoring','ready','blocked','applied') limit 2000`;
+    where not j.archived and j.stage in ('saved','verify','tailoring','ready','blocked','applied') limit 2000`;
   const ext = u.pathname.match(/\d{6,}/g) ?? [];
   const scored = rows.map((r) => {
     const links = [r.url, r.apply_url].filter(Boolean).map((x: string) => bare(x));

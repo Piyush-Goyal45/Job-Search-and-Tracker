@@ -31,7 +31,7 @@ create table if not exists jobs (
   easy_apply boolean,
   is_open boolean default true,
   stage text not null default 'saved'
-    check (stage in ('saved','tailoring','ready','blocked','applied','screening','interview','offer','rejected','ghosted')),
+    check (stage in ('saved','verify','tailoring','ready','blocked','applied','screening','interview','offer','rejected','ghosted')),
   priority int,
   resume_plan text,
   blocked_reason text,

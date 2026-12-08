@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Archive, ArchiveRestore, ArrowUpRight, Copy, ExternalLink, FileDown, Loader2, Mail, Plus, Upload, X } from "lucide-react";
-import { STAGES } from "@/lib/stages";
+import { STAGES, verifyReasons } from "@/lib/stages";
 import type { JobRow } from "./useJobs";
 import { Button, copyText, cx, fmtDate, fmtDateTime, inputCls, MatchPill, PlatformBadge, StageBadge, stageSelectCls, useToast } from "./ui-extra";
 
@@ -93,6 +93,14 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
         <div className="flex-1 overflow-y-auto px-6 py-5 scrollbar-thin">
           {tab === "Overview" && (
             <div className="space-y-5">
+              {verifyReasons(job.title, job.stage).length > 0 && (
+                <div className="rounded-xl bg-fuchsia-50 p-3 text-sm text-fuchsia-950 ring-1 ring-fuchsia-300" data-testid="drawer-verify-box">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-fuchsia-800">What to verify</p>
+                  <ul className="mt-1 list-disc pl-5 text-xs space-y-0.5">
+                    {verifyReasons(job.title, job.stage).map((r) => <li key={r}>{r}</li>)}
+                  </ul>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Applied on"><input type="date" className={inputCls} value={job.applied_at ? job.applied_at.slice(0, 10) : ""} onChange={(e) => patch({ applied_at: e.target.value || null }, "Saved")} /></Field>
                 <Field label={job.stage === "blocked" ? "Retry date" : "Follow-up"}><input type="date" className={inputCls} value={job.follow_up_at ?? ""} onChange={(e) => patch({ follow_up_at: e.target.value || null }, "Saved")} /></Field>

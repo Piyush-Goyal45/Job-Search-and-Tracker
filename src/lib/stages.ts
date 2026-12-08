@@ -1,5 +1,6 @@
 export const STAGES = [
   { key: "saved", label: "Saved", color: "bg-slate-100 text-slate-700 ring-slate-200", dot: "bg-slate-400" },
+  { key: "verify", label: "To verify", color: "bg-fuchsia-50 text-fuchsia-800 ring-fuchsia-300", dot: "bg-fuchsia-500" },
   { key: "tailoring", label: "Tailoring", color: "bg-amber-50 text-amber-800 ring-amber-200", dot: "bg-amber-500" },
   { key: "ready", label: "Ready to apply", color: "bg-emerald-50 text-emerald-800 ring-emerald-200", dot: "bg-emerald-500" },
   { key: "blocked", label: "Couldn’t apply", color: "bg-orange-50 text-orange-800 ring-orange-200", dot: "bg-orange-500" },
@@ -15,6 +16,22 @@ export const STAGE_KEYS = STAGES.map((s) => s.key) as StageKey[];
 export const stageMeta = (k: string) => STAGES.find((s) => s.key === k) ?? STAGES[0];
 export const ACTIVE_STAGES: StageKey[] = ["applied", "screening", "interview"];
 export const TERMINAL_STAGES: StageKey[] = ["offer", "rejected", "ghosted"];
+
+export function verifyReasons(title: string, stage?: string): string[] {
+  const out: string[] = [];
+  const matches = title.matchAll(/\[verify(?:\s*:\s*|\s+)([^\]]+)\]/gi);
+  for (const m of matches) {
+    const raw = m[1].trim().toLowerCase();
+    const label =
+      raw === "open" ? "Check if still open" :
+      raw === "no stack" ? "Check tech stack" :
+      raw === "thin jd" ? "Check full JD" :
+      `Check ${m[1].trim()}`;
+    if (!out.includes(label)) out.push(label);
+  }
+  if (!out.length && stage === "verify") out.push("Manual check");
+  return out;
+}
 
 export function detectPlatform(url: string): string {
   try {

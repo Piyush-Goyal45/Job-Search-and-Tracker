@@ -26,7 +26,7 @@ export function classify(subject: string, body: string) {
   }
   return "other";
 }
-export const ORDER = ["saved","tailoring","ready","blocked","applied","screening","interview","offer","rejected","ghosted"];
+export const ORDER = ["saved","verify","tailoring","ready","blocked","applied","screening","interview","offer","rejected","ghosted"];
 const TARGET: Record<string,string> = { applied_ack: "applied", assessment: "screening", interview: "interview", rejection: "rejected", offer: "offer" };
 type Follow = { id: string; companyId: string; title: string; externalId?: string };
 type Company = { id: string; name: string };

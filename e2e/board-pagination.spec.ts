@@ -34,19 +34,29 @@ test("Board pages cards and navigates the single horizontal stage row", async ({
   expect(await board.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const stageNav = page.getByRole("navigation", { name: "Board stage pages" });
-  await expect(stageNav.getByText("Stages · 1 of 10")).toBeVisible();
+  await expect(stageNav.getByText("Stages · 1 of 11")).toBeVisible();
   await stageNav.getByRole("button", { name: "Next stage page" }).click();
-  await expect(stageNav.getByText("Stages · 2 of 10")).toBeVisible();
+  await expect(stageNav.getByText("Stages · 2 of 11")).toBeVisible();
   expect(await board.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   await stageNav.getByRole("button", { name: "Previous stage page" }).click();
-  await expect(stageNav.getByText("Stages · 1 of 10")).toBeVisible();
+  await expect(stageNav.getByText("Stages · 1 of 11")).toBeVisible();
   await page.getByLabel("Jump to stage").selectOption("ready");
   await expect(page.getByRole("heading", { name: "Ready to apply" })).toBeFocused();
-  await expect(stageNav.getByText("Stages · 3 of 10")).toBeVisible();
+  await expect(stageNav.getByText("Stages · 4 of 11")).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(stageNav.getByText(/of 3$/)).toBeVisible();
   expect(await board.locator("[data-board-stage]").evaluateAll((columns) =>
     new Set(columns.map((column) => column.getBoundingClientRect().top)).size)).toBe(1);
+  // Queue card list shows all 25 cards vertically on the page with no inner vertical scrollbar.
+  const cardList = saved.getByTestId("col-cards-saved");
+  const listScroll = await cardList.evaluate((el) => ({
+    overflowY: getComputedStyle(el).overflowY,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  expect(listScroll.overflowY).not.toBe("auto");
+  expect(listScroll.overflowY).not.toBe("scroll");
+  expect(listScroll.scrollHeight).toBeLessThanOrEqual(listScroll.clientHeight + 2);
   await board.evaluate((el) => el.scrollTo({ left: 0 }));
   await expect(stageNav.getByText("Stages · 1 of 3")).toBeVisible();
   await stageNav.getByRole("button", { name: "Next stage page" }).click();

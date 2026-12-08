@@ -1,6 +1,6 @@
 # dot Apply Assistant (Chrome extension)
 
-Fills job applications from your Company Records profile when **you** press Start. It never presses Next, Save or Submit.
+Fills job applications from your Company Records profile when **you** press Start. It never presses Next, Save or Submit, and it does not watch the page.
 
 ## Install (once)
 1. Chrome → `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → pick this `extension/` folder.
@@ -19,13 +19,15 @@ Company Records → **Settings → Your details → Application autofill profile
 
 ## Use
 1. Open the application form (Easy Apply modal, Naukri chatbot, Workday page…).
-2. Click the dot icon or press **Alt+Shift+F**.
-3. The panel shows every field: green = filled from your profile, blue = corrected (the site pre-filled something wrong), purple = AI answer (read it), yellow = for you, red = couldn't fill.
+2. Click the dot icon or press **Alt+Shift+F**. This only opens the panel. **Nothing is filled yet.**
+3. Pick the job in the panel if it wasn't matched, then press **Start**. dot fills what is on screen **once** and then leaves the page alone: it doesn't watch it and doesn't follow you to the next page.
+4. The panel shows every field: green = filled from your profile, blue = corrected (the site pre-filled something wrong), purple = AI answer (read it), yellow = for you, red = couldn't fill.
    Edit any value in the panel, or **Rewrite with AI**. Click a label to jump to the field.
-   If an AI answer stays blank, click **Ask dot** on that row or beside the focused field. The button asks for that question only. Check the status below the field, and use Edit to review or copy a draft if dot could not place it.
-4. If the job wasn't matched automatically, search for it in the panel and pick it (answers and the tailored resume then use it).
-5. Submit yourself, then **Mark applied** (sets the stage and applied date in the dashboard).
-6. Multi-page flows (LinkedIn, Indeed, Workday, Naukri questions) continue on the next page/question until you close the panel (✕).
+   If an AI answer stays blank, click **Ask dot** on that row or beside the focused field.
+5. **Your edits are yours.** Anything you type, choose or click is never overwritten, not by Start, not by **Fill new fields**, and not when the site redraws a field.
+6. On the next step or the next question, press **Fill new fields** in the panel. Only fields you haven't touched are filled.
+7. Submit yourself, then **Mark applied** (sets the stage and applied date in the dashboard).
+8. Press **✕** to close. dot stops completely and removes its outlines.
 **Capture for dot** sends only the form's structure (labels, field types, options; never your answers) so dot can add a test for a site that misbehaves.
 
 ## Files

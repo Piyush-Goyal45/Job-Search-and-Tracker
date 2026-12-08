@@ -14,22 +14,22 @@ test("Board pages cards and navigates the single horizontal stage row", async ({
   await page.goto("/board");
   const board = page.getByTestId("board");
   const saved = board.getByTestId("col-saved");
-  const nav = saved.getByRole("navigation", { name: "Saved card pages" });
+  const boardPager = page.getByTestId("board-pager");
   const cards = saved.getByTestId("board-card");
-  const ready = board.getByTestId("col-ready").getByTestId("board-card");
-  await expect(cards).toHaveCount(25);
+  await expect(cards).toHaveCount(20);
+  // No per-column pagination inside queues
+  await expect(saved.getByRole("navigation")).toHaveCount(0);
   const firstPage = await cards.allTextContents();
-  const readyCards = await ready.allTextContents();
-  await expect(nav.getByRole("button", { name: "Previous Saved page" })).toBeDisabled();
-  await nav.getByRole("button", { name: "Next Saved page" }).click();
-  await expect(nav.getByText(/^26–/)).toBeVisible();
+  await expect(boardPager.getByRole("button", { name: "Previous board page" })).toBeDisabled();
+  await expect(boardPager).toContainText("Page 1 of 2");
+  await boardPager.getByRole("button", { name: "Next board page" }).click();
+  await expect(boardPager).toContainText("Page 2 of 2");
   const secondPage = await cards.allTextContents();
   expect(secondPage.length).toBeGreaterThan(0);
-  expect(secondPage.length).toBeLessThanOrEqual(25);
+  expect(secondPage.length).toBeLessThanOrEqual(20);
   expect(secondPage.some((card) => firstPage.includes(card))).toBe(false);
-  expect(await ready.allTextContents()).toEqual(readyCards);
-  await nav.getByRole("button", { name: "Previous Saved page" }).click();
-  await expect(nav.getByText(/^1–25/)).toBeVisible();
+  await boardPager.getByRole("button", { name: "Previous board page" }).click();
+  await expect(boardPager).toContainText("Page 1 of 2");
   expect(await cards.allTextContents()).toEqual(firstPage);
   expect(await board.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -40,14 +40,20 @@ test("Board pages cards and navigates the single horizontal stage row", async ({
   expect(await board.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   await stageNav.getByRole("button", { name: "Previous stage page" }).click();
   await expect(stageNav.getByText("Stages · 1 of 11")).toBeVisible();
-  await page.getByLabel("Jump to stage").selectOption("ready");
-  await expect(page.getByRole("heading", { name: "Ready to apply" })).toBeFocused();
-  await expect(stageNav.getByText("Stages · 4 of 11")).toBeVisible();
+  await page.getByLabel("Jump to stage").selectOption("saved");
+  await expect(page.getByRole("heading", { name: "Saved" })).toBeFocused();
+  await expect(stageNav.getByText("Stages · 6 of 11")).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(stageNav.getByText(/of 3$/)).toBeVisible();
+  const stageOrder = await board.locator("[data-board-stage] h2").allTextContents();
+  expect(stageOrder.slice(0, 6)).toEqual(["Ready to apply", "Applied", "Couldn’t apply", "Tailoring", "To verify", "Saved"]);
   expect(await board.locator("[data-board-stage]").evaluateAll((columns) =>
     new Set(columns.map((column) => column.getBoundingClientRect().top)).size)).toBe(1);
-  // Queue card list shows all 25 cards vertically on the page with no inner vertical scrollbar.
+  // Columns stretch to full height so short adjacent queues stay drop targets all the way down.
+  const colHeights = await board.locator("[data-board-stage]").evaluateAll((columns) =>
+    columns.map((c) => Math.round(c.getBoundingClientRect().height)));
+  expect(Math.max(...colHeights) - Math.min(...colHeights)).toBeLessThanOrEqual(4);
+  // Queue card list shows all 20 cards vertically on the page with no inner vertical scrollbar.
   const cardList = saved.getByTestId("col-cards-saved");
   const listScroll = await cardList.evaluate((el) => ({
     overflowY: getComputedStyle(el).overflowY,

@@ -91,8 +91,33 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 scrollbar-thin">
-          {tab === "Overview" && (
+          {tab === "Overview" && (() => {
+            const curResume = job.resumes[0];
+            const isTailored = Boolean(curResume && (/tailor/i.test(curResume.label) || (curResume.filename && curResume.filename !== "vishal_sharma_resume.pdf")));
+            return (
             <div className="space-y-5">
+              <div data-testid="drawer-resume-banner"
+                className={cx("flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 ring-1",
+                  curResume ? (isTailored ? "bg-indigo-50/80 ring-indigo-200 text-indigo-950" : "bg-slate-50 ring-slate-200 text-slate-800")
+                    : "bg-amber-50/70 ring-amber-200 text-amber-950")}>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold",
+                      curResume ? (isTailored ? "bg-indigo-600 text-white" : "bg-slate-700 text-white") : "bg-amber-200 text-amber-950")}>
+                      {curResume ? (isTailored ? "Use tailored resume" : "Use original resume") : "No resume attached"}
+                    </span>
+                    {curResume && <span className="truncate text-xs font-medium text-slate-600">{curResume.filename}</span>}
+                    {!curResume && job.resume_plan && <span className="text-xs text-amber-800">Plan: {job.resume_plan}</span>}
+                  </div>
+                  {curResume?.change_note && <p className="mt-1 text-xs text-slate-600">{curResume.change_note}</p>}
+                </div>
+                {curResume && (
+                  <a href={`/api/resumes/${curResume.id}?download`}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50">
+                    <FileDown className="size-3.5" />Download PDF
+                  </a>
+                )}
+              </div>
               {verifyReasons(job.title, job.stage).length > 0 && (
                 <div className="rounded-xl bg-fuchsia-50 p-3 text-sm text-fuchsia-950 ring-1 ring-fuchsia-300" data-testid="drawer-verify-box">
                   <p className="text-xs font-semibold uppercase tracking-wide text-fuchsia-800">What to verify</p>
@@ -127,7 +152,8 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
               </Field>
               <p className="text-xs text-slate-400">Added {fmtDate(job.created_at)} by {job.created_by} · posted {fmtDate(job.posted_at)}{job.applicants != null ? ` · ${job.applicants} applicants when checked` : ""}{job.easy_apply ? " · Easy Apply" : ""}</p>
             </div>
-          )}
+            );
+          })()}
 
           {tab === "Resume" && <ResumeTab job={job} reload={reload} />}
           {tab === "Answers" && <AnswersTab job={job} />}

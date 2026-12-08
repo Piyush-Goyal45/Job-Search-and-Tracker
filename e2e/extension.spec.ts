@@ -46,6 +46,11 @@ test("X1 unpacked extension: connect, Start, fill, resume, pick job, Mark applie
   await form.bringToFront();
   await sw.evaluate(async (port) => { const c = (globalThis as any).chrome; const [tab] = await c.tabs.query({ url: `http://127.0.0.1:${port}/*` }); await (globalThis as any).start(tab); }, PORT);
   const panel = form.locator("#dot-apply-panel-host");
+  // the icon only opens the panel: nothing is filled until Start is pressed
+  await expect(panel.locator(".startbtn")).toBeVisible({ timeout: 15_000 });
+  await form.waitForTimeout(1500);
+  await expect(form.locator("#firstName")).toHaveValue("");
+  await panel.locator(".startbtn").click();
   await expect(panel.locator(".sum")).toContainText("filled", { timeout: 30_000 });
   await expect(form.locator("#firstName")).toHaveValue("Test");
   await expect(form.locator("#lastName")).toHaveValue("Candidate");

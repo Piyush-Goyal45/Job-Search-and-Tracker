@@ -29,18 +29,14 @@ async function start(tab) {
       s = await setS(tab.id, { matches: m.matches, confident: m.confident, jobId: m.confident ? m.matches[0].id : (s.jobId || null) });
     } catch { /* panel shows the error from session */ }
   }
-  await setS(tab.id, { active: true, host: site(tab.url) });
+  await setS(tab.id, { active: false, host: site(tab.url) });
   await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["core.js", "content.js"] }).catch(() => {});
-  await chrome.tabs.sendMessage(tab.id, { cmd: "start" }).catch(() => {});
+  // Only opens the panel. Nothing is filled until you press Start in it.
+  await chrome.tabs.sendMessage(tab.id, { cmd: "open" }).catch(() => {});
 }
 chrome.action.onClicked.addListener(start);
 chrome.commands.onCommand.addListener(async (c) => { if (c === "start-fill") { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); if (tab) start(tab); } });
-// Multi-page applications (Indeed, Workday, iCIMS…): once you pressed Start, the next page of the same site continues until you close the panel.
-chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
-  if (info.status !== "complete") return;
-  const s = await getS(tabId);
-  if (s.active && s.host && site(tab.url) === s.host) start(tab);
-});
+// dot does not follow you to the next page by itself. Open the panel and press Start (or Fill new fields) when you want it to fill again.
 chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(key(tabId)));
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
@@ -60,7 +56,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         }
         case "report": await chrome.tabs.sendMessage(tabId, { cmd: "rows", frameId: sender.frameId, rows: msg.rows }, { frameId: 0 }).catch(() => {}); return reply({ ok: true });
         case "broadcast":
-          if (msg.payload.cmd === "stop") await setS(tabId, { active: false });
+          await setS(tabId, { active: msg.payload.cmd !== "stop" });
           await chrome.tabs.sendMessage(tabId, msg.payload).catch(() => {}); return reply({ ok: true });
         case "toFrame": await chrome.tabs.sendMessage(tabId, msg.payload, { frameId: msg.frameId }).catch(() => {}); return reply({ ok: true });
         case "capture": {

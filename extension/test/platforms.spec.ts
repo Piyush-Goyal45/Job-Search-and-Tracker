@@ -92,12 +92,12 @@ for (const c of CASES) {
   });
 }
 
-test("Naukri chatbot: answers each recruiter question as it appears, never presses Save", async ({ page }) => {
+test("Naukri chatbot: answers each recruiter question when you press Fill new fields, never presses Save", async ({ page }) => {
   await serve(page, path.join(SYN, "naukri_chatbot.html"), "www.naukri.com");
   await startExtension(page);
   expect(await page.locator("input[value='1 Month']").isChecked()).toBe(true);
   expect(await page.locator("[name=qp]").inputValue()).toBe("");
-  for (let i = 0; i < 3; i++) { await page.evaluate(() => (window as any).__userSave()); await page.waitForTimeout(900); await settle(page); }
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => (window as any).__userSave()); await page.waitForTimeout(900); await page.evaluate(() => new Promise((res) => (window as any).__listeners[0]({ cmd: "rescan" }, {}, res))); await settle(page); }   // you press "Fill new fields" for each new question
   await page.evaluate(() => (window as any).__userSave());
   const answers = await page.evaluate(() => (window as any).__answers);
   expect(answers[0]).toEqual(["What is your notice period?", "1 Month"]);
@@ -122,15 +122,19 @@ test("Multi-step form: fills only the step on screen, then the next step on the 
   // you change a filled value, then go to step 2 yourself
   await page.locator("#first").fill("Vish");
   await page.locator("#next").click();
-  await settle(page);                                   // the running session sees the new step by itself
-  await page.evaluate(() => new Promise((res) => (window as any).__listeners[0]({ cmd: "start" }, {}, res)));  // pressing Start again is harmless
+  await settle(page);
+  // dot does not watch the page: step 2 stays empty until you press Start again
+  await page.waitForTimeout(1500);
+  await expect(page.locator("#city")).toHaveValue("");
+  expect(await page.locator("#ay").isChecked()).toBe(false);
+  await page.evaluate(() => new Promise((res) => (window as any).__listeners[0]({ cmd: "start" }, {}, res)));  // Start again fills the new step
   await settle(page);
   await expect(page.locator("#city")).toHaveValue(/Ludhiana/);
   await expect(page.locator("#ay")).toBeChecked();
   expect(await page.locator("#res").evaluate((e: HTMLInputElement) => e.files?.[0]?.name)).toBe("vishal_sharma_sifars.pdf");
   await expect(page.locator("#why")).toHaveValue(/^Test answer/);
   await expect(page.locator("#first")).toHaveValue("Vish");   // your edit survives
-  // "Re-scan & fill" with step 1 back on screen also keeps your edit
+  // "Fill new fields" with step 1 back on screen also keeps your edit
   await page.evaluate(() => { document.getElementById("step1")!.style.display = "block"; });
   await page.evaluate(() => new Promise((res) => (window as any).__listeners[0]({ cmd: "rescan" }, {}, res)));
   await settle(page);
@@ -153,4 +157,31 @@ test("Written answer uses field guidance and never overwrites a value entered wh
   await settle(page);
   await expect(page.locator("#why")).toHaveValue("I typed this while waiting.");
   expect(await rows(page)).toContainEqual(expect.objectContaining({ status: "check", note: expect.stringContaining("Existing value kept") }));
+});
+
+test("no watching: Start fills once, later changes and your edits are left alone, ✕ stops everything", async ({ page }) => {
+  await page.setContent(`<form><label for="a">First name</label><input id="a" name="first_name"><label for="b">Email</label><input id="b" name="email" type="email"><div id="more"></div></form>`);
+  await startExtension(page);
+  await expect(page.locator("#a")).toHaveValue("Vishal");
+  // you type over a filled value, then the page re-renders the field and a new field appears
+  await page.locator("#a").fill("Mine");
+  await page.evaluate(() => {
+    const old = document.getElementById("a")!; const fresh = old.cloneNode() as HTMLInputElement; fresh.value = ""; old.replaceWith(fresh);
+    document.getElementById("more")!.innerHTML = '<label for="c">Last name</label><input id="c" name="last_name">';
+  });
+  await page.waitForTimeout(2000);
+  await expect(page.locator("#c")).toHaveValue("");            // new field: not filled by itself
+  await expect(page.locator("#a")).toHaveValue("");            // dot did not refill the re-rendered field either
+  // you type in the new field, then press "Fill new fields": your typing stays
+  await page.locator("#c").fill("Typed");
+  await page.evaluate(() => new Promise((res) => (window as any).__listeners[0]({ cmd: "rescan" }, {}, res)));
+  await settle(page);
+  await expect(page.locator("#c")).toHaveValue("Typed");
+  // ✕ : stop, and nothing is touched afterwards
+  await page.evaluate(() => new Promise((res) => (window as any).__listeners[0]({ cmd: "stop" }, {}, res)));
+  await page.evaluate(() => { (document.getElementById("b") as HTMLInputElement).value = ""; document.getElementById("more")!.insertAdjacentHTML("beforeend", '<label for="d">City</label><input id="d" name="city">'); });
+  await page.waitForTimeout(1500);
+  await expect(page.locator("#d")).toHaveValue("");
+  await expect(page.locator("#b")).toHaveValue("");
+  expect(await page.locator("#dot-apply-panel-host").count()).toBe(0);
 });

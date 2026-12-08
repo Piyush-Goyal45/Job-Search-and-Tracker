@@ -5,7 +5,7 @@
   if (window !== window.top && /(^|\.)(recaptcha\.net|hcaptcha\.com|google\.com|googleapis\.com|gstatic\.com|stripe\.com|doubleclick\.net|youtube\.com|vimeo\.com|facebook\.com|twitter\.com|cloudflare\.com|challenges\.cloudflare\.com)$/.test(location.hostname)) return;
   const C = globalThis.DotCore;
   const isTop = window === window.top;
-  const S = { started: false, items: [], processed: new WeakSet(), setBy: new WeakMap(), observer: null, timer: null, profile: null, jobId: null, frameId: null, busy: false, resume: null, fixedOnly: false };
+  const S = { started: false, items: [], processed: new WeakSet(), touched: new WeakSet(), setBy: new WeakMap(), observer: null, timer: null, profile: null, jobId: null, frameId: null, busy: false, resume: null, fixedOnly: false };
   globalThis.__dotApply = S;
 
   const send = (msg) => new Promise((resolve) => {
@@ -39,6 +39,23 @@
     send({ cmd: "report", rows, url: location.href, title: document.title, platform: C.platform() });
   }
 
+  // Anything you type, pick or click is yours: dot never writes to it again (not on Start, not on Fill new fields).
+  const PANEL_ID = "dot-apply-panel-host";
+  function noteUserEdit(e) {
+    if (!e.isTrusted) return;
+    if (e.type === "keydown" && (e.key === "Tab" || e.key === "Shift" || e.key === "Alt" || e.key === "Control" || e.key === "Meta")) return;
+    const path = e.composedPath();
+    if (path.some((n) => n.id === PANEL_ID)) return;
+    for (const n of path) { if (n === document.body || n === document.documentElement || n === document) break; if (n.nodeType === 1) S.touched.add(n); }
+  }
+  const EDIT_EVENTS = ["input", "change", "keydown", "pointerdown"];
+  let tracking = false;
+  function trackEdits(on) {
+    if (on === tracking) return; tracking = on;
+    for (const t of EDIT_EVENTS) (on ? document.addEventListener : document.removeEventListener).call(document, t, noteUserEdit, true);
+  }
+  const isTouched = (f) => (f.group?.length ? f.group : [f.el]).some((el) => S.touched.has(el));
+
   async function ensureResume() {
     if (S.resume) return S.resume;
     const r = await send({ cmd: "resume", jobId: S.jobId });
@@ -52,7 +69,7 @@
     if (S.busy) { S.again = true; return; }
     S.busy = true;
     try {
-      const visibleFields = C.scan();
+      const visibleFields = C.scan().filter((f) => !isTouched(f));
       const fields = visibleFields.filter((f) => !S.processed.has(f.el));
       if (!fields.length) return;
       fields.forEach((f) => S.processed.add(f.el));
@@ -103,12 +120,6 @@
     }
   }
 
-  function watch() {
-    S.observer?.disconnect();
-    S.observer = new MutationObserver(() => { clearTimeout(S.timer); S.timer = setTimeout(() => { if (S.started) processNew(); }, 700); });
-    S.observer.observe(document.documentElement, { childList: true, subtree: true });
-  }
-
   async function start(opts = {}) {
     const init = await send({ cmd: "session", fresh: true });
     if (!init?.ok) { if (isTop) Panel.error(init?.error || "Open the extension options and add your dashboard token."); return; }
@@ -116,11 +127,11 @@
     S.profile = init.profile; S.jobId = init.jobId || null; S.started = true;
     S.jobPlatform = (init.matches || []).find((m) => m.id === S.jobId)?.platform || "";
     if (opts.rescan || profileChanged) { S.processed = new WeakSet(); S.items = []; clearOutlines(); }
-    watch();
-    await processNew();
+    trackEdits(true);
+    await processNew();   // one pass over what is on screen now. dot does not keep watching the page.
   }
 
-  function stop() { S.started = false; focused = null; askMarker?.remove(); S.observer?.disconnect(); clearOutlines(); Panel.remove(); }
+  function stop() { S.started = false; S.again = false; clearTimeout(S.timer); focused = null; askMarker?.remove(); trackEdits(false); clearOutlines(); Panel.remove(); Panel.frames.clear(); }
 
   let focused = null;
   let askMarker = null;
@@ -218,6 +229,7 @@
 
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     (async () => {
+      if (msg.cmd === "open") { if (isTop) await Panel.mount(); trackEdits(true); reply({ ok: true }); return; }   // panel only: nothing is filled until you press Start
       if (msg.cmd === "start") { if (isTop) await Panel.mount(); await start(msg); reply({ ok: true }); return; }
       if (msg.cmd === "job") { S.jobId = msg.jobId; S.resume = null; reply({ ok: true }); return; }
       if (msg.cmd === "rescan") { await start({ rescan: true }); reply({ ok: true }); return; }
@@ -241,12 +253,13 @@
       this.host.style.cssText = "all:initial;position:fixed;top:12px;right:12px;z-index:2147483647;";
       this.root = this.host.attachShadow({ mode: "open" });
       this.root.innerHTML = `<style>${CSS_TEXT}</style><div class="p"><header><b>dot</b> Apply Assistant <span class="plat"></span><button class="x" title="Close and stop">✕</button></header>
-        <div class="job"></div><div class="sum"></div><div class="err"></div><div class="list"></div>
-        <footer><button class="rescan">Re-scan &amp; fill</button><button class="capture" title="Send this form's structure (no answers) to dot">Capture for dot</button><button class="applied primary">Mark applied</button></footer>
-        <p class="foot">dot never presses Submit. Review the yellow and purple fields, then submit yourself.</p></div>`;
+        <div class="job"></div><div class="sum"><span class="y">Not started. Pick the job, then press Start.</span></div><div class="err"></div><div class="list"></div>
+        <footer><button class="startbtn primary">Start</button><button class="rescan" hidden>Fill new fields</button><button class="capture" title="Send this form's structure (no answers) to dot">Capture for dot</button><button class="applied primary">Mark applied</button></footer>
+        <p class="foot">Press <b>Start</b> to fill what is on screen once. dot then leaves the page alone: it does not watch it, and it never changes a field you edited. Press <b>✕</b> to close. dot never presses Submit.</p></div>`;
       document.documentElement.appendChild(this.host);
       const $ = (s) => this.root.querySelector(s);
       $(".x").onclick = () => send({ cmd: "broadcast", payload: { cmd: "stop" } });
+      $(".startbtn").onclick = () => { this.root.querySelector(".startbtn").hidden = true; this.root.querySelector(".rescan").hidden = false; send({ cmd: "broadcast", payload: { cmd: "start" } }); };
       $(".rescan").onclick = () => send({ cmd: "broadcast", payload: { cmd: "rescan" } });
       $(".capture").onclick = async () => { const r = await send({ cmd: "capture" }); this.toast(r?.ok ? `Form sent to dot (${r.count} fields). Thanks!` : r?.error || "Capture failed"); };
       $(".applied").onclick = async () => {
@@ -268,7 +281,7 @@
         <div class="srch"><input class="q" placeholder="Search your jobs (company or title)"><button class="go">Find</button></div>
         <small>${s.jobId ? (s.confident ? "Matched to this page automatically." : "Chosen job. Answers and resume use it.") : "Without a job, answers stay general and your default resume is used."}</small>`;
       const sel = box.querySelector(".jobsel");
-      sel.onchange = async () => { await send({ cmd: "setJob", jobId: sel.value || null }); this.session = await send({ cmd: "session" }); this.renderJob(); this.toast("Job set. Press Re-scan & fill to rewrite answers for it."); };
+      sel.onchange = async () => { await send({ cmd: "setJob", jobId: sel.value || null }); this.session = await send({ cmd: "session" }); this.renderJob(); this.toast("Job set. After Start, press Fill new fields to rewrite answers for it."); };
       box.querySelector(".go").onclick = async () => {
         const q = box.querySelector(".q").value.trim(); if (!q) return;
         const r = await send({ cmd: "search", q }); this.session.matches = r?.matches || []; this.renderJob();
@@ -279,6 +292,7 @@
     update({ frameId, rows }) {
       if (!this.root) return;
       this.frames.set(frameId, rows);
+      this.root.querySelector(".startbtn").hidden = true; this.root.querySelector(".rescan").hidden = false;
       const all = [...this.frames.entries()].flatMap(([fid, rs]) => rs.map((r) => ({ ...r, frameId: fid })));
       const cnt = (s) => all.filter((r) => r.status === s).length;
       this.root.querySelector(".sum").innerHTML = `<span class="g">${cnt("filled") + cnt("existing")} filled</span><span class="b">${cnt("corrected")} corrected</span><span class="v">${cnt("ai")} AI answers</span><span class="y">${cnt("check") + cnt("pending")} for you</span><span class="r">${cnt("failed")} failed</span>`;
@@ -289,7 +303,7 @@
         const edit = (r.status === "ai" || r.status === "check" || r.status === "failed") ? `<details data-k="${k}" ${keepOpen.has(k) ? "open" : ""}><summary>Edit</summary><textarea>${esc(r.draft || r.value)}</textarea><button data-a="set">Use this</button></details>` : "";
         return `<div class="row ${r.status}" data-f="${r.frameId}" data-i="${r.idx}"><div class="lab" title="Show on page">${esc(r.label)}</div>
           <div class="val">${esc(r.draft || r.value) || "<i>empty</i>"}</div>${r.note ? `<div class="note" aria-live="polite">${esc(r.note)}</div>` : ""}${r.canAsk ? `<button class="ask" data-a="regen" ${r.working ? "disabled" : ""}>${r.working ? "Asking dot…" : "Ask dot"}</button>` : ""}${edit}</div>`;
-      }).join("") || "<p class='none'>No form fields found here yet. Open the application form, then press Re-scan &amp; fill.</p>";
+      }).join("") || "<p class='none'>No form fields found here yet. Open the application form, then press Start (or Fill new fields on the next step).</p>";
       list.querySelectorAll(".row").forEach((row) => {
         const frameId = Number(row.dataset.f), idx = Number(row.dataset.i);
         row.querySelector(".lab").onclick = () => send({ cmd: "toFrame", frameId, payload: { cmd: "jump", idx } });

@@ -8,7 +8,7 @@ import { Modal } from "./Modal";
 import { ThemeToggle } from "./ThemeToggle";
 import { Button, cx } from "./ui";
 
-export function Shell({ children, onAdd, slackThread }: { children: React.ReactNode; onAdd: () => void; slackThread?: string }) {
+export function Shell({ children, onAdd, slackThread, fullHeight = false }: { children: React.ReactNode; onAdd: () => void; slackThread?: string; fullHeight?: boolean }) {
   const [guide, setGuide] = useState(false);
   const descriptions: Record<string, string> = {
     saved: "Keep for later or review fit. This is outside the apply queue.",
@@ -37,8 +37,8 @@ export function Shell({ children, onAdd, slackThread }: { children: React.ReactN
     { href: "/settings", label: "Settings", icon: Settings },
   ];
   return (
-    <div className="min-h-screen" data-hydrated={ready ? "1" : undefined}>
-      <header className="sticky top-0 z-30 bg-white/85 backdrop-blur border-b border-slate-200">
+    <div className={fullHeight ? "flex h-dvh flex-col overflow-hidden" : "min-h-screen"} data-hydrated={ready ? "1" : undefined}>
+      <header className="sticky top-0 z-30 shrink-0 bg-white/85 backdrop-blur border-b border-slate-200">
         <div className="mx-auto max-w-[1440px] px-3 sm:px-6 h-14 flex items-center gap-1.5 sm:gap-3">
           <Link href="/" className="flex shrink-0 items-center gap-2 sm:mr-4">
             <span className="size-8 rounded-lg bg-indigo-600 grid place-items-center text-white"><Briefcase className="size-4" /></span>
@@ -69,7 +69,7 @@ export function Shell({ children, onAdd, slackThread }: { children: React.ReactN
       {guide && <Modal title="Stage guide" onClose={() => setGuide(false)}><dl className="space-y-2">
         {STAGES.map((s) => <div key={s.key} className="grid gap-1 rounded-lg bg-slate-50 px-3 py-2 sm:grid-cols-[9rem_1fr]"><dt className="font-semibold text-sm">{s.label}</dt><dd className="text-sm text-slate-600">{descriptions[s.key]}</dd></div>)}
       </dl></Modal>}
-      <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-4 sm:py-6">{children}</main>
+      <main className={fullHeight ? "mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col overflow-hidden px-3 sm:px-6 pt-3 pb-2" : "mx-auto max-w-[1440px] px-4 sm:px-6 py-4 sm:py-6"}>{children}</main>
     </div>
   );
 }

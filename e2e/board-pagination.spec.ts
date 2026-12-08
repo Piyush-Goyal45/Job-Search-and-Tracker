@@ -53,19 +53,34 @@ test("Board pages cards and navigates the single horizontal stage row", async ({
   const colHeights = await board.locator("[data-board-stage]").evaluateAll((columns) =>
     columns.map((c) => Math.round(c.getBoundingClientRect().height)));
   expect(Math.max(...colHeights) - Math.min(...colHeights)).toBeLessThanOrEqual(4);
-  // Bounded 2D board viewport keeps both horizontal and vertical scrollbars pinned on screen.
-  const boardScroll = await board.evaluate((el) => ({
-    overflowX: getComputedStyle(el).overflowX,
-    overflowY: getComputedStyle(el).overflowY,
-    scrollWidth: el.scrollWidth,
-    clientWidth: el.clientWidth,
-    scrollHeight: el.scrollHeight,
-    clientHeight: el.clientHeight,
-  }));
-  expect(boardScroll.overflowX).toBe("scroll");
-  expect(boardScroll.overflowY).toBe("scroll");
-  expect(boardScroll.scrollWidth).toBeGreaterThan(boardScroll.clientWidth);
-  expect(boardScroll.scrollHeight).toBeGreaterThan(boardScroll.clientHeight);
+  // Bounded 2D board viewport fills the exact remaining screen height with ZERO outer page scrollbar.
+  for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(vp);
+    const geom = await board.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        overflowX: getComputedStyle(el).overflowX,
+        overflowY: getComputedStyle(el).overflowY,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+        bottom: r.bottom,
+        right: r.right,
+        winH: window.innerHeight,
+        winW: window.innerWidth,
+        docScrollH: document.documentElement.scrollHeight,
+      };
+    });
+    expect(geom.overflowX).toBe("scroll");
+    expect(geom.overflowY).toBe("scroll");
+    expect(geom.scrollWidth).toBeGreaterThan(geom.clientWidth);
+    expect(geom.scrollHeight).toBeGreaterThan(geom.clientHeight);
+    expect(geom.docScrollH).toBeLessThanOrEqual(geom.winH + 1);
+    expect(geom.bottom).toBeLessThanOrEqual(geom.winH + 1);
+    expect(geom.right).toBeLessThanOrEqual(geom.winW + 1);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   // Queue card list has no inner vertical scrollbar.
   const cardList = saved.getByTestId("col-cards-saved");
   const listScroll = await cardList.evaluate((el) => ({

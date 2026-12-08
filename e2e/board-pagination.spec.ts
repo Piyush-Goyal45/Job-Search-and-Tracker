@@ -53,7 +53,20 @@ test("Board pages cards and navigates the single horizontal stage row", async ({
   const colHeights = await board.locator("[data-board-stage]").evaluateAll((columns) =>
     columns.map((c) => Math.round(c.getBoundingClientRect().height)));
   expect(Math.max(...colHeights) - Math.min(...colHeights)).toBeLessThanOrEqual(4);
-  // Queue card list shows all 20 cards vertically on the page with no inner vertical scrollbar.
+  // Bounded 2D board viewport keeps both horizontal and vertical scrollbars pinned on screen.
+  const boardScroll = await board.evaluate((el) => ({
+    overflowX: getComputedStyle(el).overflowX,
+    overflowY: getComputedStyle(el).overflowY,
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  expect(boardScroll.overflowX).toBe("scroll");
+  expect(boardScroll.overflowY).toBe("scroll");
+  expect(boardScroll.scrollWidth).toBeGreaterThan(boardScroll.clientWidth);
+  expect(boardScroll.scrollHeight).toBeGreaterThan(boardScroll.clientHeight);
+  // Queue card list has no inner vertical scrollbar.
   const cardList = saved.getByTestId("col-cards-saved");
   const listScroll = await cardList.evaluate((el) => ({
     overflowY: getComputedStyle(el).overflowY,
@@ -63,6 +76,15 @@ test("Board pages cards and navigates the single horizontal stage row", async ({
   expect(listScroll.overflowY).not.toBe("auto");
   expect(listScroll.overflowY).not.toBe("scroll");
   expect(listScroll.scrollHeight).toBeLessThanOrEqual(listScroll.clientHeight + 2);
+  // Count badge stays high-contrast in dark mode (not white-on-white).
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  const badgeStyle = await board.getByTestId("col-count-ready").evaluate((el) => ({
+    bg: getComputedStyle(el).backgroundColor,
+    color: getComputedStyle(el).color,
+  }));
+  expect(badgeStyle.bg).not.toBe("rgb(255, 255, 255)");
+  expect(badgeStyle.bg).not.toBe(badgeStyle.color);
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
   await board.evaluate((el) => el.scrollTo({ left: 0 }));
   await expect(stageNav.getByText("Stages · 1 of 3")).toBeVisible();
   await stageNav.getByRole("button", { name: "Next stage page" }).click();

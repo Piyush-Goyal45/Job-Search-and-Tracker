@@ -9,6 +9,7 @@ import { Shell } from "./Shell";
 import { Button, cx } from "./ui";
 import { useJobs, type JobRow } from "./useJobs";
 import { gmailLink } from "@/lib/gmail-link";
+import { subscribeGmailSync, triggerGmailSync, type SyncOutcome } from "@/lib/gmail-sync-client";
 
 type Category = "action" | "update" | "receipt" | "noise";
 type Mail = { id:string; gmail_msgid:string|null; job_id:string|null; from_addr:string|null; from_name:string|null; subject:string|null; snippet:string|null;
@@ -61,8 +62,10 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
   const [selected,setSelected]=useState<string|null>(params.get("id"));
   const [data,setData]=useState<InboxData|null>(null);
   const [busy,setBusy]=useState("");
+  const [syncing,setSyncing]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
+  const seenOutcome=useRef<SyncOutcome | null>(null);
   const [query,setQuery]=useState("");
   const [unlinkedOnly,setUnlinkedOnly]=useState(false);
   const [openJob,setOpenJob]=useState<string|null>(null);
@@ -74,6 +77,26 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
     const d:InboxData=await r.json(); setData(d); return d;
   },[]);
   useEffect(() => { refresh().catch(() => setError("Couldn’t load the inbox. Reload the page to try again.")); },[refresh]);
+  // Trigger Gmail check on entering Inbox and subscribe to any in-flight background sync.
+  useEffect(() => {
+    const unsub = subscribeGmailSync(({ syncing: s, lastOutcome }) => {
+      setSyncing(s);
+      if (lastOutcome && lastOutcome !== seenOutcome.current) {
+        seenOutcome.current = lastOutcome;
+        if (lastOutcome.ok) {
+          const res = lastOutcome.result;
+          refresh().catch(() => {});
+          reload().catch(() => {});
+          setError("");
+          setNotice(`Checked ${res.scanned} emails · ${res.inserted} new${res.filled ? ` · ${res.filled} full texts loaded` : ""}${res.pending ? ` · dot is reading ${res.pending}` : ""}`);
+        } else if (lastOutcome.manual) {
+          setError(lastOutcome.error);
+        }
+      }
+    });
+    triggerGmailSync({ reason: "inbox" });
+    return unsub;
+  }, [refresh, reload]);
   // While dot is still reading some emails, pick up its verdicts without a reload.
   useEffect(() => { if (!data?.pending) return; const t=setTimeout(()=>{ refresh().catch(()=>{}); },8000); return ()=>clearTimeout(t); },[data,refresh]);
   // Opening an email from a link (?id=) shows the section it lives in.
@@ -95,13 +118,10 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
     if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || "Couldn’t update this email.");
     await refresh(); if (done) setNotice(done);
   },[refresh]);
-  const check=()=>perform("sync",async () => {
-    const r=await fetch("/api/emails/sync",{method:"POST"});
-    const result=await r.json().catch(()=>({}));
-    await refresh(); await reload();
-    if (!r.ok) throw new Error(result.error || "Gmail did not respond.");
-    setNotice(`Checked ${result.scanned} emails · ${result.inserted} new${result.filled ? ` · ${result.filled} full texts loaded` : ""}${result.pending ? ` · dot is reading ${result.pending}` : ""}`);
-  });
+  const check=()=>{
+    setError(""); setNotice("");
+    triggerGmailSync({ manual: true, force: true, reason: "manual" });
+  };
   const counts=useMemo(()=>Object.fromEntries(TABS.map((t)=>[t.key,(data?.messages ?? []).filter((m)=>inTab(m,t.key)).length])) as Record<InboxTab,number>,[data]);
   const unread=useMemo(()=>Object.fromEntries(TABS.map((t)=>[t.key,(data?.messages ?? []).filter((m)=>inTab(m,t.key) && m.needs_review).length])) as Record<InboxTab,number>,[data]);
   const shown=useMemo(()=>{
@@ -124,7 +144,7 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
           <label className="relative hidden sm:block"><Search className="absolute left-2.5 top-2.5 size-4 text-slate-400" />
             <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder="Search mail" data-testid="inbox-search"
               className="w-64 rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-sm dark:bg-slate-900" /></label>
-          <Button variant="primary" disabled={Boolean(busy)} onClick={check} data-testid="inbox-check"><RefreshCw className={cx("size-4",busy==="sync" && "animate-spin")} />{busy==="sync" ? "Checking Gmail…" : "Check Gmail"}</Button>
+          <Button variant="primary" disabled={Boolean(busy) || syncing} onClick={check} data-testid="inbox-check"><RefreshCw className={cx("size-4",syncing && "animate-spin")} />{syncing ? "Checking Gmail…" : "Check Gmail"}</Button>
         </div>
       </div>
       {notice && <p role="status" className="mt-2 text-sm text-emerald-700">{notice}</p>}

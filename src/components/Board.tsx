@@ -123,17 +123,18 @@ export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow
   }
 
   return (
-    <Shell onAdd={() => setAdding(true)} slackThread={slackThread}>
+    <Shell fullHeight onAdd={() => setAdding(true)} slackThread={slackThread}>
+      <div className="shrink-0">
       <StatStrip jobs={jobs} unmatched={unmatched} onSelect={(k) => { window.location.href = k === "mail" ? "/inbox?tab=action" : `/?view=${k}`; }} />
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Board</h1>
-          <p className="text-xs text-slate-500">Drag a card to another column or click to inspect. Scrollbars stay pinned to the board.</p>
+      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h1 className="text-lg font-semibold tracking-tight">Board</h1>
+          <p className="text-xs text-slate-500">Drag a card to another column or click to inspect.</p>
         </div>
       </div>
 
       {/* Azure Boards-style toolbar */}
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-slate-200 shadow-sm">
+      <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-slate-200 shadow-sm">
         <div className="relative grow basis-44 max-w-xs">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-slate-400" />
           <input className={cx(inputCls, "pl-8 py-1 text-xs")} placeholder="Filter board…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter board" data-testid="board-filter" />
@@ -187,10 +188,11 @@ export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow
           </label>
         </div>
       </div>
+      </div>
 
-      {/* Bounded 2D scroll viewport: both horizontal and vertical scrollbars stay pinned on screen like Azure Boards */}
+      {/* Exact remaining viewport height: zero outer page scroll, both horizontal and vertical scrollbars always visible on screen */}
       <div ref={boardRef} data-testid="board"
-        className="board-scroll relative h-[calc(100dvh-15rem)] min-h-[26rem] min-w-0 overflow-x-scroll overflow-y-scroll rounded-2xl border border-slate-200 bg-slate-50/70 p-2">
+        className="board-scroll relative flex-1 min-h-0 min-w-0 overflow-x-scroll overflow-y-scroll rounded-2xl border border-slate-200 bg-slate-50/70 p-2">
         <div data-board-row className="flex min-h-full w-full items-stretch gap-3">
           {STAGES.map((s) => {
             const col = cols[s.key];

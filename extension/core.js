@@ -225,6 +225,24 @@
     "total_exp", "phone_type", "relocate", "work_auth", "sponsorship", "onsite_ok", "gender", "pronouns", "disability", "veteran", "race", "hear_about", "currently_employed", "languages", "exp_date", "consent", "skills", "specializations", "industries", "current_title", "current_company", "pincode", "address", "honorific"]);
   // Long questions ("Are you subject to agreements with your current employer?") must not get a bare profile value like a company name.
   const NOT_FOR_QUESTIONS = new Set(["first_name", "last_name", "middle_name", "current_company", "current_title", "address", "pincode", "dob", "state", "college", "degree", "major", "twitter", "city", "country", "phone", "phone_code"]);
+  const RESUME_TERM_RX = /\b(resume|cv|curriculum vitae)\b/;
+  const RESUME_LINK_HINT_RX = /\b(link|url|urls|gdrive|google drive|drive link|drive url|shareable link|share link|dropbox|onedrive|one drive)\b/;
+  const RESUME_LINK_EXCLUDE_RX = /\b(portfolio|website|personal site|blog|github|git hub|linkedin|linked in|cover ?letter|twitter|behance|dribbble|stack ?overflow|leetcode|project|work sample|video|loom|demo|other link|other url|additional link|additional url|summary|headline|resume text|paste your resume text)\b/;
+  const RESUME_LINK_BAD_Q_RX = /^(why|how|describe|explain|tell|have|has|had|did|are|is|were|was)\b/;
+  function isResumeLinkText(s) {
+    return Boolean(s) && RESUME_TERM_RX.test(s) && RESUME_LINK_HINT_RX.test(s) && !RESUME_LINK_EXCLUDE_RX.test(s) && !RESUME_LINK_BAD_Q_RX.test(s);
+  }
+  function isResumeLinkField(f, lab, extra) {
+    if (f.kind !== "text" && f.kind !== "textarea") return false;
+    if (RESUME_LINK_EXCLUDE_RX.test(lab) || RESUME_LINK_BAD_Q_RX.test(lab)) return false;
+    if (isResumeLinkText(lab)) return true;
+    const hintText = norm(`${f.placeholder || ""} ${f.hint || ""}`);
+    if (RESUME_TERM_RX.test(lab) && (f.el?.type === "url" || RESUME_LINK_HINT_RX.test(hintText) || /\bhttps?\b|drive\.google/.test(hintText))) return true;
+    if (!lab || /^(url|link|https?|paste|enter|share|provide|add|attach|insert)\b/.test(lab)) {
+      if (isResumeLinkText(extra)) return true;
+    }
+    return false;
+  }
   const CHOICE = (k) => k === "radio" || k === "select" || k === "combobox" || k === "checkgroup" || k === "multiselect";
   function classify(f) {
     const lab = norm(f.label); const extra = norm(`${String(f.name || "").replace(/[_\-.]+/g, " ")} ${f.automation || ""}`);
@@ -248,6 +266,7 @@
     if (/^email$/.test(ac) || f.el?.type === "email") return "email";
     if (/^tel/.test(ac) || f.el?.type === "tel") return /country/.test(lab + " " + extra) ? "phone_code" : "phone";
     if (f.kind === "file") { const h = `${lab} ${extra}`; return /cover/.test(h) ? "cover_letter_file" : /resume|cv|attach|upload|document/.test(h) || !h.trim() ? "resume" : "file_other"; }
+    if (isResumeLinkField(f, lab, extra)) return "resume_link";
     // full name only when the label is just "name"/"full name"
     if (/^(your )?(full |legal |candidate )?name( as per .*)?$/.test(lab) || /^(full_?name|name|candidate_?name)$/i.test(f.name || "")) return "full_name";
     const question = /^(are|do|does|have|has|will|would|is|can|did|were|was|should|could|please|mention|tell|describe|explain|why)\b/.test(lab) || lab.split(" ").length >= 9;
@@ -255,6 +274,7 @@
     for (const [kk, rx] of RULES) if (rx.test(lab)) { k = kk; break; }
     if (!k && !question) for (const [kk, rx] of RULES) if (rx.test(extra)) { k = kk; break; }
     if (!k) return null;
+    if (k === "resume" && f.kind !== "file") return null;
     if (k === "state" && /\bcity\b/.test(lab)) k = "city";   // "City, State"
     if (f.kind === "checkbox") return k === "consent" ? k : null;
     if (CHOICE(f.kind) && !CHOICE_KINDS.has(k)) return null;
@@ -306,6 +326,7 @@
       case "linkedin": return p.linkedin;
       case "github": return p.github;
       case "portfolio": return p.portfolio || (/portfolio|personal (website|site)/.test(label) ? p.github : undefined);
+      case "resume_link": return p.resume_link || undefined;
       case "twitter": return undefined;
       case "city": return (/location|state/.test(label) && f?.kind !== "combobox") ? p.city : p.city.split(",")[0];
       case "phone_type": return "Mobile";
@@ -921,6 +942,7 @@
       if (kind === "exp_date") { it.status = "check"; it.note = "Work-history date: fill from your resume"; items.push(it); continue; }
       if (kind === "twitter") { it.status = "skip"; items.push(it); continue; }
       if (kind === "dob" || kind === "referred_by" || (kind === "honorific" && !profile.honorific)) { it.status = "check"; it.note = "Not in your profile"; items.push(it); continue; }
+      if (kind === "resume_link" && !profile.resume_link) { it.status = current ? "ok-existing" : "check"; it.note = "Add your original resume link in Settings"; items.push(it); continue; }
       if (kind === "expected_ctc" && profile.expected_ctc_only_when_asked === false) { /* still fill when a field explicitly asks */ }
       const v = ADDR_FIELDS.has(kind) ? addressValue(f, kind, profile)
         : kind ? valueFor(kind, profile, f, { ...ctx, hasPhoneCode }) : undefined;
@@ -939,7 +961,7 @@
         }
         if (current && f.kind !== "radio" && f.kind !== "checkgroup") {
           const same = kind === "phone" ? phoneParts(current).national === phoneParts(v).national
-            : /linkedin|github|portfolio/.test(kind) ? norm(String(current).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")) === norm(String(v).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))
+            : /linkedin|github|portfolio|resume_link/.test(kind) ? norm(String(current).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")) === norm(String(v).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))
             : f.kind === "select" ? matchOption(f.options, v, kind) === f.options.findIndex((o) => norm(o) === norm(current)) || norm(current) === norm(v)
             : norm(current) === norm(v) || norm(current).includes(norm(v));
           it.status = same ? "ok-existing" : "correct";

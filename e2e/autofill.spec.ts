@@ -91,6 +91,18 @@ test("A6 answers endpoint validates input before any AI call", async ({ page, re
   expect((await request.post("/api/autofill/answers", { headers: H(t), data: { questions: [{ id: "q", question: "x" }] } })).status()).toBe(400);
 });
 
+test("A7 original resume link saves in Settings and is served by /api/autofill/profile", async ({ page, request }) => {
+  const t = await token(page);
+  const link = "https://drive.google.com/file/d/19zu3k-g46CLwuyBZKdQYxfNEHVFUsuTs/view?usp=sharing";
+  await page.getByTestId("p-resume_link").fill(link);
+  await page.getByTestId("profile-save").click();
+  await expect(page.getByText("Details saved")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("p-resume_link")).toHaveValue(link);
+  const prof = await (await request.get("/api/autofill/profile", { headers: H(t) })).json();
+  expect(prof.profile.resume_link).toBe(link);
+});
+
 test("manual Ask dot returns an answer for the company-interest prompt", async ({ page }) => {
   test.skip(!process.env.GEMINI_API_KEY && process.env.DOT_LIVE_TEST !== "1", "needs the dot worker (DOT_LIVE_TEST=1) or GEMINI_API_KEY");
   test.setTimeout(90_000);

@@ -12,7 +12,7 @@ type Data = { profile: Profile; ai: { provider: string; model: string; reasoning
   providers: { id: string; label: string }[]; reasoning: string[] };
 
 const GROUPS: { title: string; fields: [string, string, ("area" | "check")?][] }[] = [
-  { title: "Contact", fields: [["full_name", "Full name"], ["email", "Email"], ["phone", "Phone"], ["city", "Current city"], ["linkedin", "LinkedIn URL"], ["github", "GitHub URL"], ["portfolio", "Portfolio / website"]] },
+  { title: "Contact", fields: [["full_name", "Full name"], ["email", "Email"], ["phone", "Phone"], ["city", "Current city"], ["linkedin", "LinkedIn URL"], ["github", "GitHub URL"], ["portfolio", "Portfolio / website"], ["resume_link", "Original resume link (Google Drive)"]] },
   { title: "Education", fields: [["college", "College"], ["degree", "Degree"], ["graduation_year", "Graduation year"], ["cgpa", "CGPA"]] },
   { title: "Work", fields: [["current_company", "Current company"], ["current_title", "Current title"], ["current_title_since", "In current title since"], ["total_experience", "Total experience"]] },
   { title: "Standard answers", fields: [["notice_period", "Notice period"], ["earliest_joining", "Earliest joining"], ["current_ctc", "Current CTC (INR/year)"], ["expected_ctc", "Expected CTC (INR/year)"],

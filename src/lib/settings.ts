@@ -41,7 +41,7 @@ export const REASONING = ["off", "low", "medium", "high"] as const;
 export type Reasoning = (typeof REASONING)[number];
 
 export type Profile = ApplicationProfile & {
-  full_name: string; email: string; phone: string; city: string; linkedin: string; github: string; portfolio: string;
+  full_name: string; email: string; phone: string; city: string; linkedin: string; github: string; portfolio: string; resume_link: string;
   college: string; degree: string; graduation_year: string; cgpa: string;
   current_company: string; current_title: string; current_title_since: string; total_experience: string;
   notice_period: string; earliest_joining: string; current_ctc: string; expected_ctc: string; expected_ctc_only_when_asked: boolean;
@@ -50,7 +50,7 @@ export type Profile = ApplicationProfile & {
 };
 export const EMPTY_PROFILE: Profile = {
   ...EMPTY_APPLICATION_PROFILE,
-  full_name: "", email: "", phone: "", city: "", linkedin: "", github: "", portfolio: "",
+  full_name: "", email: "", phone: "", city: "", linkedin: "", github: "", portfolio: "", resume_link: "",
   college: "", degree: "", graduation_year: "", cgpa: "",
   current_company: "", current_title: "", current_title_since: "", total_experience: "",
   notice_period: "", earliest_joining: "", current_ctc: "", expected_ctc: "", expected_ctc_only_when_asked: true,

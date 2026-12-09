@@ -82,6 +82,24 @@ export function dateKeyIST(d: string | null): string {
   const ms = Date.parse(d);
   return Number.isFinite(ms) ? new Date(ms + 5.5 * 36e5).toISOString().slice(0, 10) : "";
 }
+export type ScrapedDayOption = { key: string; label: string; count: number };
+export function scrapedDayOptions(items: { created_at: string | null }[]): ScrapedDayOption[] {
+  const today = todayIST();
+  const yesterday = new Date(Date.parse(today) - 864e5).toISOString().slice(0, 10);
+  const countsByDay = new Map<string, number>();
+  for (const item of items) {
+    const k = dateKeyIST(item.created_at);
+    if (k) countsByDay.set(k, (countsByDay.get(k) ?? 0) + 1);
+  }
+  const older = [...countsByDay.keys()].filter((k) => k !== today && k !== yesterday).sort().reverse();
+  const fmt = (k: string) => new Date(`${k}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+  return [
+    { key: "all", label: "All days", count: items.length },
+    { key: today, label: "Today", count: countsByDay.get(today) ?? 0 },
+    { key: yesterday, label: "Yesterday", count: countsByDay.get(yesterday) ?? 0 },
+    ...older.map((k) => ({ key: k, label: fmt(k), count: countsByDay.get(k) ?? 0 })),
+  ];
+}
 export function relDay(d: string | null): string {
   if (!d) return "—";
   const days = Math.round((Date.parse(d.slice(0, 10)) - Date.parse(todayIST())) / 864e5);

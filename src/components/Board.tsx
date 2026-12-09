@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapPin, Search, ShieldAlert, Star, X } from "lucide-react";
+import { CalendarDays, MapPin, Search, ShieldAlert, Star, X } from "lucide-react";
 import { STAGES, verifyReasons, type StageKey } from "@/lib/stages";
 import { AddJobModal } from "./AddJobModal";
 import { Drawer } from "./Drawer";
 import { Shell } from "./Shell";
 import { StatStrip } from "./StatStrip";
 import { byFit, byReadyFit } from "@/lib/fit";
-import { Button, cx, inputCls, MatchPill, PlatformBadge, relDay } from "./ui";
+import { Button, cx, dateKeyIST, inputCls, MatchPill, PlatformBadge, relDay, scrapedDayOptions } from "./ui";
 import { useJobs, type JobRow } from "./useJobs";
 
 const PAGE_SIZE = 20;
@@ -68,6 +68,7 @@ export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow
   const [q, setQ] = useState("");
   const [platform, setPlatform] = useState("");
   const [cvFilter, setCvFilter] = useState<"" | "tailored" | "original">("");
+  const [verifyDay, setVerifyDay] = useState("all");
   const boardRef = useRef<HTMLDivElement>(null);
   const [stagePager, setStagePager] = useState({ page: 0, count: 1 });
 
@@ -83,16 +84,23 @@ export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow
       return true;
     });
   }, [jobs, q, platform, cvFilter]);
+  const verifyDays = useMemo(() => scrapedDayOptions(live.filter((j) => j.stage === "verify")), [live]);
   const cols = useMemo(() => Object.fromEntries(
-    STAGES.map((s) => [s.key, live.filter((j) => j.stage === s.key).sort(s.key === "ready" ? byReadyFit : byFit)])
-  ) as Record<StageKey, JobRow[]>, [live]);
+    STAGES.map((s) => {
+      let list = live.filter((j) => j.stage === s.key);
+      if (s.key === "verify" && verifyDay !== "all") {
+        list = list.filter((j) => dateKeyIST(j.created_at) === verifyDay);
+      }
+      return [s.key, list.sort(s.key === "ready" ? byReadyFit : byFit)];
+    })
+  ) as Record<StageKey, JobRow[]>, [live, verifyDay]);
   const totalPages = Math.max(1, ...STAGES.map((s) => Math.ceil(cols[s.key].length / PAGE_SIZE)));
   const curPage = Math.min(boardPage, totalPages);
   const start = (curPage - 1) * PAGE_SIZE;
   const open = jobs.find((j) => j.id === openId) ?? null;
-  const hasFilters = Boolean(q.trim() || platform || cvFilter);
+  const hasFilters = Boolean(q.trim() || platform || cvFilter || verifyDay !== "all");
 
-  useEffect(() => { setBoardPage(1); }, [q, platform, cvFilter]);
+  useEffect(() => { setBoardPage(1); }, [q, platform, cvFilter, verifyDay]);
 
   useEffect(() => {
     const board = boardRef.current;
@@ -151,7 +159,7 @@ export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow
           <option value="original">Original CV</option>
         </select>
         {hasFilters && (
-          <button type="button" onClick={() => { setQ(""); setPlatform(""); setCvFilter(""); }}
+          <button type="button" onClick={() => { setQ(""); setPlatform(""); setCvFilter(""); setVerifyDay("all"); }}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100">
             <X className="size-3" />Clear
           </button>
@@ -216,18 +224,41 @@ export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow
                   over === s.key ? "bg-indigo-100/80 ring-2 ring-indigo-400"
                     : s.key === "verify" ? "bg-fuchsia-50/90 ring-1 ring-fuchsia-300"
                     : "bg-slate-100/80 ring-1 ring-slate-200/70")}>
-                <div className={cx("sticky top-0 z-10 -mx-1 mb-2 flex items-center justify-between rounded-lg px-2 py-1.5 backdrop-blur-sm",
-                  s.key === "verify" ? "bg-fuchsia-50/95" : "bg-slate-100/95")}>
-                  <h2 id={`board-stage-${s.key}`} tabIndex={-1} className={cx("inline-flex scroll-mt-20 items-center gap-2 text-sm font-semibold", s.key === "verify" ? "text-fuchsia-900" : "text-slate-800")}>
-                    <span className={cx("size-2 rounded-full", s.dot)} />{s.label}
-                  </h2>
-                  <span data-testid={`col-count-${s.key}`}
-                    className={cx("rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ring-1",
-                      s.key === "verify" ? "bg-fuchsia-100 text-fuchsia-900 ring-fuchsia-300" : "bg-white text-slate-700 ring-slate-200")}>
-                    {col.length > PAGE_SIZE ? `${slice.length ? `${start + 1}–${start + slice.length}` : "0"} / ${col.length}` : col.length}
-                  </span>
+                <div className={cx("sticky top-0 z-10 -mx-1 mb-2 rounded-lg px-2 py-1.5 backdrop-blur-sm",
+                  s.key === "verify" ? "bg-fuchsia-50/95 space-y-1.5" : "bg-slate-100/95")}>
+                  <div className="flex items-center justify-between">
+                    <h2 id={`board-stage-${s.key}`} tabIndex={-1} className={cx("inline-flex scroll-mt-20 items-center gap-2 text-sm font-semibold", s.key === "verify" ? "text-fuchsia-900" : "text-slate-800")}>
+                      <span className={cx("size-2 rounded-full", s.dot)} />{s.label}
+                    </h2>
+                    <span data-testid={`col-count-${s.key}`}
+                      className={cx("rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ring-1",
+                        s.key === "verify" ? "bg-fuchsia-100 text-fuchsia-900 ring-fuchsia-300" : "bg-white text-slate-700 ring-slate-200")}>
+                      {col.length > PAGE_SIZE ? `${slice.length ? `${start + 1}–${start + slice.length}` : "0"} / ${col.length}` : col.length}
+                    </span>
+                  </div>
+                  {s.key === "verify" && (
+                    <label className="flex items-center gap-1.5" data-testid="board-verify-day-filter">
+                      <CalendarDays className="size-3.5 shrink-0 text-fuchsia-700" aria-hidden="true" />
+                      <span className="sr-only">Filter To verify by scraped day</span>
+                      <select
+                        aria-label="Filter To verify by scraped day"
+                        data-testid="board-verify-day"
+                        value={verifyDay}
+                        onChange={(e) => setVerifyDay(e.target.value)}
+                        className="w-full min-w-0 rounded-md border border-fuchsia-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 outline-none focus:ring-2 focus:ring-fuchsia-500">
+                        {verifyDays.map((d) => (
+                          <option key={d.key} value={d.key}>Scraped: {d.label} ({d.count})</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </div>
                 <div key={curPage} data-testid={`col-cards-${s.key}`} className="flex-1 min-h-24 space-y-2">
+                  {s.key === "verify" && verifyDay !== "all" && slice.length === 0 && (
+                    <p data-testid="board-verify-empty" className="rounded-lg border border-dashed border-fuchsia-200 px-3 py-4 text-center text-xs text-slate-500">
+                      No jobs scraped on this day.
+                    </p>
+                  )}
                   {slice.map((j) => {
                     const checks = verifyReasons(j.title, j.stage);
                     const curResume = j.resumes[0];

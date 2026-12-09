@@ -57,13 +57,36 @@ test("To verify queue highlights jobs, explains what to verify, and moves cleanl
   await expect(page.getByText("Needs a quick check before applying")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Board shows highlighted To verify column with reasons
+  // Board shows highlighted To verify column with reasons and a To-verify-only scraped-day filter
   await page.goto("/board");
   const verifyCol = page.getByTestId("col-verify");
   await expect(verifyCol).toBeVisible();
   const card = verifyCol.locator('[data-testid="board-card"][data-company="VerifyCheck Labs"]');
   await expect(card).toBeVisible();
   await expect(card.getByTestId("verify-reason")).toHaveText(["Check if still open", "Check tech stack"]);
+
+  // Scraped-day filter renders only inside the To verify column, never in other columns
+  await expect(page.getByTestId("board-verify-day-filter")).toHaveCount(1);
+  await expect(verifyCol.getByTestId("board-verify-day")).toBeVisible();
+  const readyBefore = await page.getByTestId("col-count-ready").textContent();
+  const daySelect = verifyCol.getByTestId("board-verify-day");
+  const optionValues = await daySelect.locator("option").evaluateAll((opts) => opts.map((o) => (o as HTMLOptionElement).value));
+  // optionValues: ["all", today, yesterday, ...]
+  expect(optionValues.length).toBeGreaterThanOrEqual(3);
+  await daySelect.selectOption(optionValues[1]); // Today
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId("col-count-verify")).toHaveText("1");
+  await expect(page.getByTestId("col-count-ready")).toHaveText(readyBefore!);
+
+  await daySelect.selectOption(optionValues[2]); // Yesterday
+  await expect(card).toHaveCount(0);
+  await expect(verifyCol.getByTestId("board-verify-empty")).toBeVisible();
+  await expect(page.getByTestId("col-count-verify")).toHaveText("0");
+  await expect(page.getByTestId("col-count-ready")).toHaveText(readyBefore!);
+
+  await daySelect.selectOption("all");
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId("col-count-verify")).toHaveText("1");
 
   // Move to Ready from Home and verify count drops to 0
   await page.goto("/?view=verify");

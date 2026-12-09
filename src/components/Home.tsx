@@ -10,7 +10,7 @@ import { StatStrip } from "./StatStrip";
 import { Drawer } from "./Drawer";
 import { JobTable } from "./JobTable";
 import { Shell } from "./Shell";
-import { cx, dateKeyIST, inputCls, relDay, todayIST } from "./ui";
+import { cx, dateKeyIST, inputCls, relDay, scrapedDayOptions, todayIST } from "./ui";
 import { useJobs, type JobRow } from "./useJobs";
 
 const selectCls = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500";
@@ -43,28 +43,13 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
   const [unmatchedCount] = useState(unmatched);
   useEffect(() => { const v = new URLSearchParams(window.location.search).get("view"); if (v) setView(v); }, []);
   const today = todayIST();
-  const yesterday = new Date(Date.parse(today) - 864e5).toISOString().slice(0, 10);
 
   const live = jobs.filter((j) => !j.archived);
   const due = live.filter((j) => j.follow_up_at && j.follow_up_at <= today && !TERMINAL_STAGES.includes(j.stage as never));
-  const toVerify = live.filter((j) => j.stage === "verify");
+  const toVerify = useMemo(() => jobs.filter((j) => !j.archived && j.stage === "verify"), [jobs]);
   const toContact = live.filter((j) => ["tailoring", "ready", "saved"].includes(j.stage) && j.referrals.some((r) => r.status === "to_contact"));
 
-  const verifyDays = useMemo(() => {
-    const countsByDay = new Map<string, number>();
-    for (const j of toVerify) {
-      const k = dateKeyIST(j.created_at);
-      if (k) countsByDay.set(k, (countsByDay.get(k) ?? 0) + 1);
-    }
-    const older = [...countsByDay.keys()].filter((k) => k !== today && k !== yesterday).sort().reverse();
-    const fmt = (k: string) => new Date(`${k}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
-    return [
-      { key: "all", label: "All days", count: toVerify.length },
-      { key: today, label: "Today", count: countsByDay.get(today) ?? 0 },
-      { key: yesterday, label: "Yesterday", count: countsByDay.get(yesterday) ?? 0 },
-      ...older.map((k) => ({ key: k, label: fmt(k), count: countsByDay.get(k) ?? 0 })),
-    ];
-  }, [toVerify, today, yesterday]);
+  const verifyDays = useMemo(() => scrapedDayOptions(toVerify), [toVerify]);
 
 
   const platforms = useMemo(() => [...new Set(jobs.map((j) => j.platform))].sort(), [jobs]);

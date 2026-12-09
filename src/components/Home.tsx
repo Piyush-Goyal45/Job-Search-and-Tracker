@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlarmClock, Archive, CheckCircle2, Inbox, Search, ShieldAlert, UserRound } from "lucide-react";
+import { AlarmClock, Archive, CalendarDays, CheckCircle2, Inbox, Search, ShieldAlert, UserRound } from "lucide-react";
 import { STAGES, TERMINAL_STAGES } from "@/lib/stages";
 import { byFit, byReadyFit } from "@/lib/fit";
 import { AddJobModal } from "./AddJobModal";
@@ -10,7 +10,7 @@ import { StatStrip } from "./StatStrip";
 import { Drawer } from "./Drawer";
 import { JobTable } from "./JobTable";
 import { Shell } from "./Shell";
-import { cx, inputCls, relDay, todayIST } from "./ui";
+import { cx, dateKeyIST, inputCls, relDay, todayIST } from "./ui";
 import { useJobs, type JobRow } from "./useJobs";
 
 const selectCls = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500";
@@ -32,6 +32,7 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
   const [view, setView] = useState<string>("active");
   const [q, setQ] = useState("");
   const [platform, setPlatform] = useState("");
+  const [verifyDay, setVerifyDay] = useState("all");
   const [sort, setSort] = useState("best");
   const [page, setPage] = useState(1);
   const [showArchived, setShowArchived] = useState(false);
@@ -42,11 +43,28 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
   const [unmatchedCount] = useState(unmatched);
   useEffect(() => { const v = new URLSearchParams(window.location.search).get("view"); if (v) setView(v); }, []);
   const today = todayIST();
+  const yesterday = new Date(Date.parse(today) - 864e5).toISOString().slice(0, 10);
 
   const live = jobs.filter((j) => !j.archived);
   const due = live.filter((j) => j.follow_up_at && j.follow_up_at <= today && !TERMINAL_STAGES.includes(j.stage as never));
   const toVerify = live.filter((j) => j.stage === "verify");
   const toContact = live.filter((j) => ["tailoring", "ready", "saved"].includes(j.stage) && j.referrals.some((r) => r.status === "to_contact"));
+
+  const verifyDays = useMemo(() => {
+    const countsByDay = new Map<string, number>();
+    for (const j of toVerify) {
+      const k = dateKeyIST(j.created_at);
+      if (k) countsByDay.set(k, (countsByDay.get(k) ?? 0) + 1);
+    }
+    const older = [...countsByDay.keys()].filter((k) => k !== today && k !== yesterday).sort().reverse();
+    const fmt = (k: string) => new Date(`${k}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+    return [
+      { key: "all", label: "All days", count: toVerify.length },
+      { key: today, label: "Today", count: countsByDay.get(today) ?? 0 },
+      { key: yesterday, label: "Yesterday", count: countsByDay.get(yesterday) ?? 0 },
+      ...older.map((k) => ({ key: k, label: fmt(k), count: countsByDay.get(k) ?? 0 })),
+    ];
+  }, [toVerify, today, yesterday]);
 
 
   const platforms = useMemo(() => [...new Set(jobs.map((j) => j.platform))].sort(), [jobs]);
@@ -65,6 +83,9 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
         }
       });
     }
+    if (!showArchived && view === "verify" && verifyDay !== "all") {
+      r = r.filter((j) => dateKeyIST(j.created_at) === verifyDay);
+    }
     if (platform) r = r.filter((j) => j.platform === platform);
     if (s) r = r.filter((j) => `${j.company} ${j.title} ${j.location ?? ""} ${j.notes ?? ""}`.toLowerCase().includes(s));
     const order = STAGES.map((x) => x.key) as string[];
@@ -77,11 +98,12 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
       updated: (a, b) => b.updated_at.localeCompare(a.updated_at),
     };
     return [...r].sort(by[sort]);
-  }, [jobs, view, q, platform, sort, showArchived, due]);
+  }, [jobs, view, q, platform, verifyDay, sort, showArchived, due]);
 
   const PAGE = 25;
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
-  useEffect(() => { setPage(1); }, [view, q, platform, sort, showArchived]);
+  useEffect(() => { setPage(1); }, [view, q, platform, verifyDay, sort, showArchived]);
+  useEffect(() => { if (view !== "verify") setVerifyDay("all"); }, [view]);
   const cur = Math.min(page, pages);
   const shown = filtered.slice((cur - 1) * PAGE, cur * PAGE);
   const counts = (k: string) => live.filter((j) => {
@@ -173,10 +195,30 @@ export function Home({ initial, unmatched, slackThread }: { initial: JobRow[]; u
       {!showArchived && view === "ready" && filtered.length > 0 && (
         <p className="mb-3 inline-flex items-center gap-1.5 text-sm text-emerald-700"><CheckCircle2 className="size-4" />These have a resume ready. Hit Apply, then set the stage to Applied.</p>
       )}
-      {!showArchived && view === "verify" && filtered.length > 0 && (
-        <p className="mb-3 inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-50 px-3 py-2 text-sm text-fuchsia-900 ring-1 ring-fuchsia-200" data-testid="verify-banner">
-          <ShieldAlert className="size-4 shrink-0 text-fuchsia-700" />Check each listing for the reason highlighted below, then move it to Ready to apply, Tailoring, or Saved.
-        </p>
+      {!showArchived && view === "verify" && (
+        <div className="mb-3 space-y-2">
+          {toVerify.length > 0 && (
+            <p className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-50 px-3 py-2 text-sm text-fuchsia-900 ring-1 ring-fuchsia-200" data-testid="verify-banner">
+              <ShieldAlert className="size-4 shrink-0 text-fuchsia-700" />Check each listing for the reason highlighted below, then move it to Ready to apply, Tailoring, or Saved.
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter To verify by scraped day" data-testid="verify-day-filter">
+            <span className="inline-flex items-center gap-1 mr-1 text-xs font-medium text-slate-500"><CalendarDays className="size-3.5" />Scraped:</span>
+            {verifyDays.map((d) => {
+              const active = verifyDay === d.key;
+              return (
+                <button key={d.key} type="button" aria-pressed={active} data-testid={`verify-day-${d.label.toLowerCase().replace(/\s+/g, "-")}`}
+                  onClick={() => setVerifyDay(d.key)}
+                  className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition",
+                    active ? "bg-fuchsia-600 text-white shadow-sm"
+                      : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-fuchsia-50")}>
+                  <span>{d.label}</span>
+                  <span className={cx("tabular-nums", active ? "text-fuchsia-100" : "text-slate-400")}>{d.count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       <JobTable jobs={shown} onOpen={setOpenId} onPatch={patchJob} onPatchReferral={patchReferral} />

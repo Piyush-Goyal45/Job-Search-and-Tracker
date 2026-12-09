@@ -77,6 +77,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 export function todayIST(): string {
   return new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
 }
+export function dateKeyIST(d: string | null): string {
+  if (!d) return "";
+  const ms = Date.parse(d);
+  return Number.isFinite(ms) ? new Date(ms + 5.5 * 36e5).toISOString().slice(0, 10) : "";
+}
 export function relDay(d: string | null): string {
   if (!d) return "—";
   const days = Math.round((Date.parse(d.slice(0, 10)) - Date.parse(todayIST())) / 864e5);

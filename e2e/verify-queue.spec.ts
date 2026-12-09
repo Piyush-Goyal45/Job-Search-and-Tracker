@@ -20,12 +20,23 @@ test("To verify queue highlights jobs, explains what to verify, and moves cleanl
   await page.goto("/");
   await expect(page.getByTestId("stat-verify-value")).toHaveText("1");
   await expect(page.getByTestId("attention-verify")).toContainText("1 job to verify");
+  // Scraped-day filter only appears in the To verify view.
+  await expect(page.getByTestId("verify-day-filter")).toHaveCount(0);
 
   await page.getByTestId("stat-verify").click();
   await expect(page.getByTestId("verify-banner")).toBeVisible();
+  await expect(page.getByTestId("verify-day-filter")).toBeVisible();
   const row = page.locator('[data-testid="job-row"][data-company="VerifyCheck Labs"]');
   await expect(row).toBeVisible();
   await expect(row.getByTestId("verify-reason")).toHaveText(["Check if still open", "Check tech stack"]);
+
+  // Day filter narrows To verify by scraped day (Today / Yesterday / All days).
+  await page.getByTestId("verify-day-today").click();
+  await expect(row).toBeVisible();
+  await page.getByTestId("verify-day-yesterday").click();
+  await expect(page.getByTestId("empty")).toBeVisible();
+  await page.getByTestId("verify-day-all-days").click();
+  await expect(row).toBeVisible();
 
   // Drawer shows resume banner and "What to verify" box at top of Overview
   await row.click();

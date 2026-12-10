@@ -86,7 +86,13 @@ test("Inbox distinguishes a stalled worker from queued mail and recovers after a
     await db`update emails set triage_state='failed' where gmail_msgid='1883000000000000004'`;
     await expect(pending).toHaveCount(0);
     await expect(email).toContainText("Review manually");
+    const markedRead = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith("/api/emails/") && r.request().method() === "PATCH");
     await email.click();
     await expect(page.getByTestId("inbox-reader")).toContainText("Could you share your availability this week?");
-  } finally { await db.end(); }
+    expect((await markedRead).ok()).toBe(true);
+  } finally {
+    await db`update emails set triage_state='pending', needs_review=true where gmail_msgid='1883000000000000004'`;
+    await db`delete from meta where key='email_triage_heartbeat'`;
+    await db.end();
+  }
 });

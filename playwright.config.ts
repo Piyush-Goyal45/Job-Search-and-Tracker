@@ -1,6 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 if (!process.env.BASE_URL) {
+  process.env.E2E_USER ||= "test-candidate";
+  process.env.E2E_PASS ||= randomUUID();
+  process.env.SESSION_SECRET ||= randomUUID();
   process.env.DOT_QUEUE_SECRET ||= "synthetic-queue-secret-test-database-only";
 }
 
@@ -20,6 +24,11 @@ export default defineConfig({
     url: "http://localhost:3100/login",
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { DB_SCHEMA: process.env.E2E_DB_SCHEMA || "test", INSECURE_COOKIE: "1" },
+    env: {
+      APP_USERNAME: process.env.E2E_USER!,
+      APP_PASSWORD: process.env.E2E_PASS!,
+      DB_SCHEMA: process.env.E2E_DB_SCHEMA || "test",
+      INSECURE_COOKIE: "1",
+    },
   },
 });

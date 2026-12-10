@@ -13,6 +13,7 @@ if reset:
     for t in ["dot_answer_queue", "form_captures", "answers", "app_settings", "events", "emails", "referrals", "resumes", "jobs", "companies", "meta"]:
         c.execute(sql.SQL("drop table if exists {}.{}").format(sql.Identifier(schema), sql.Identifier(t)))
 c.execute((ROOT / "db/schema.sql").read_text().replace("create extension if not exists pgcrypto;", ""))
+c.execute((ROOT / "db/migrations/008_server_only_access.sql").read_text())
 CSV = sorted(HOME.glob("slack-files/*vishal_job_matches_2026-12-05_v2.csv"))[-1]
 mi = sqlite3.connect(HOME / "linkedin_market_intel/data/03_aligned/market_intel.db")
 jd = dict(mi.execute("select job_posting_id, description from jobs").fetchall())

@@ -12,7 +12,7 @@ test("T1 unauthenticated visit redirects to login", async ({ page }) => {
 
 test("T2 wrong password shows an error", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Username").fill("vishal");
+  await page.getByLabel("Username").fill(process.env.E2E_USER!);
   await page.getByLabel("Password").fill("nope");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Wrong username" })).toBeVisible();

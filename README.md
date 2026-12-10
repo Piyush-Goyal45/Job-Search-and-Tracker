@@ -15,7 +15,7 @@ Built with **Next.js 15 · TypeScript · Tailwind CSS v4 · Supabase Postgres**,
 ## Environment variables
 | Name | Purpose |
 |---|---|
-| `DATABASE_URL` | Supabase **transaction pooler** URI (port 6543) |
+| `DATABASE_URL` | Server-only Supabase **transaction pooler** URI (port 6543). Set it in Vercel as a secret. Use a separate test database for preview deployments. |
 | `APP_USERNAME` / `APP_PASSWORD` | Dashboard login |
 | `SESSION_SECRET` | Random string used to sign the session cookie |
 | `DB_SCHEMA` | Optional; defaults to `public` (tests use `test`) |
@@ -29,6 +29,12 @@ npm run dev
 
 ## Database
 `db/schema.sql` is idempotent. `worker/seed.py <schema>` applies it and seeds data.
+
+The dashboard and workers connect to PostgreSQL directly. The project URL and role names identify the database, while the connection string contains its password. Share source without `.env.local`, deployment exports, or database backups. The Python workers use `DATABASE_URL` from their environment or the ignored `.env.local`.
+
+Apply `db/migrations/008_server_only_access.sql` after the earlier migrations with the tracker schema first on the PostgreSQL search path. It enables row-level security and revokes Data API access to the tracker tables and event sequence. The dashboard connection and the dedicated answer queue role retain their existing access. For new tables, apply the same access restrictions when creating them.
+
+For the production Vercel connection, apply `db/migrations/009_dashboard_role.sql`, then set a unique password and enable login for `company_records_app` outside the repo. Configure Vercel with that role's pooler URI. Keep the owner connection separate for migrations and test fixture setup.
 
 ## Tests
 ```bash

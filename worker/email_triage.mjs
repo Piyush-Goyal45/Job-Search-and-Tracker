@@ -11,15 +11,15 @@ const MAX_TRIES = 3;
 async function gemini(task) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("No Gemini key");
-  for (const model of ["gemini-3-flash-preview", "gemini-3.8-flash"]) {
+  for (const model of ["gemini-3.5-flash", "gemini-flash-lite-latest", "gemini-3-flash-preview"]) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, signal: AbortSignal.timeout(45_000),
+      method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: "user", parts: [{ text: task }] }],
         generationConfig: { responseMimeType: "application/json", temperature: 0 } }),
-    });
-    if (!r.ok) continue;
-    const j = await r.json();
-    const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("");
+    }).catch(() => null);
+    if (!r?.ok) continue;
+    const j = await r.json().catch(() => null);
+    const text = j?.candidates?.[0]?.content?.parts?.filter((p) => !p.thought).map((p) => p.text ?? "").join("");
     if (text) return text;
   }
   throw new Error("Gemini unavailable");
@@ -42,8 +42,18 @@ async function main() {
   const db = postgres(process.env.DATABASE_URL, { max: 1, prepare: false, connect_timeout: 10, connection: { search_path: schema } });
   const tries = new Map();
   let stopping = false, lastError = 0;
+  function reportDatabaseError(error) {
+    if (Date.now() - lastError < 30_000) return;
+    const code = typeof error?.code === "string" && /^[A-Z0-9_]+$/.test(error.code) ? ` (${error.code})` : "";
+    console.error(`email triage: database unavailable${code}; retrying`);
+    lastError = Date.now();
+  }
+  const heartbeat = () => db`insert into meta(key) values ('email_triage_heartbeat')
+    on conflict (key) do update set updated_at=now()`.catch(reportDatabaseError);
   for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => { stopping = true; });
   const once = process.argv.includes("--once");
+  await heartbeat();
+  const heartbeatTimer = setInterval(heartbeat, 20_000);
   while (!stopping) {
     try {
       const skip = [...tries.entries()].filter(([, n]) => n >= MAX_TRIES).map(([id]) => id);
@@ -56,7 +66,11 @@ async function main() {
       try { v = await judge(e); }
       catch {
         const n = (tries.get(e.id) ?? 0) + 1; tries.set(e.id, n);
-        if (n >= MAX_TRIES) await db`update emails set triage_state='failed', triaged_at=now() where id=${e.id} and triage_state='pending'`;
+        if (n >= MAX_TRIES) {
+          await db`update emails set triage_state='failed', triaged_at=now() where id=${e.id} and triage_state='pending'`;
+          tries.delete(e.id);
+          console.warn(`email triage: message ${e.id.slice(0, 8)} needs manual review after ${n} attempts`);
+        }
         await wait(3_000); continue;
       }
       await db.begin(async (tx) => {
@@ -75,12 +89,15 @@ async function main() {
         await tx`update jobs set stage=${next}, updated_at=now() where id=${row.job_id}`;
         await tx`insert into events(job_id,actor,type,detail) values(${row.job_id},'gmail','stage',${tx.json({ from: job.stage, to: next, by: "dot email triage", summary: v.summary })})`;
       });
+      tries.delete(e.id);
       console.log(`triaged ${e.id.slice(0, 8)} -> ${v.category}/${v.kind} (${v.by})`);
-    } catch {
-      if (Date.now() - lastError > 30_000) { console.error("email triage: database unavailable; retrying"); lastError = Date.now(); }
+    } catch (error) {
+      reportDatabaseError(error);
+      if (once) { clearInterval(heartbeatTimer); await db.end(); throw error; }
       await wait(5_000);
     }
   }
+  clearInterval(heartbeatTimer);
   await db.end();
 }
 

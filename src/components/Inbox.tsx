@@ -16,7 +16,7 @@ type Mail = { id:string; gmail_msgid:string|null; job_id:string|null; from_addr:
   received_at:string|null; kind:string; needs_review:boolean; category:Category; triage_state:string; summary:string|null; due_text:string|null;
   action_link:string|null; done_at:string|null; attachment_count:number; company:string|null; job_title:string|null };
 type Full = Mail & { to_addr:string|null; cc_addr:string|null; body_text:string|null; body_html:string|null; attachments:{ name:string; type?:string; size?:number|null }[] };
-type InboxData = { messages:Mail[]; actionCount:number; pending:number; lastSync:string|null };
+type InboxData = { messages:Mail[]; actionCount:number; pending:number; lastSync:string|null; triageOnline:boolean };
 export type InboxTab = "action"|"update"|"receipt"|"done"|"noise"|"all";
 
 const TABS: { key:InboxTab; label:string; hint:string; icon:typeof Mail }[] = [
@@ -88,7 +88,7 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
           refresh().catch(() => {});
           reload().catch(() => {});
           setError("");
-          setNotice(`Checked ${res.scanned} emails · ${res.inserted} new${res.filled ? ` · ${res.filled} full texts loaded` : ""}${res.pending ? ` · dot is reading ${res.pending}` : ""}`);
+          setNotice(`Checked ${res.scanned} emails · ${res.inserted} new${res.filled ? ` · ${res.filled} full texts loaded` : ""}`);
         } else if (lastOutcome.manual) {
           setError(lastOutcome.error);
         }
@@ -97,8 +97,20 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
     triggerGmailSync({ reason: "inbox" });
     return unsub;
   }, [refresh, reload]);
-  // While dot is still reading some emails, pick up its verdicts without a reload.
-  useEffect(() => { if (!data?.pending) return; const t=setTimeout(()=>{ refresh().catch(()=>{}); },8000); return ()=>clearTimeout(t); },[data,refresh]);
+  const hasPending = Boolean(data?.pending);
+  const triageOnline = Boolean(data?.triageOnline);
+  // Keep polling even if an individual request fails.
+  useEffect(() => {
+    if (!hasPending) return;
+    let waiting = false;
+    const timer = setInterval(async () => {
+      if (waiting) return;
+      waiting = true;
+      try { await refresh(); } catch { /* The next poll retries. */ }
+      finally { waiting = false; }
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [hasPending, refresh]);
   // Opening an email from a link (?id=) shows the section it lives in.
   useEffect(() => {
     if (!data || !selected) return;
@@ -138,7 +150,10 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
         <div>
           <h1 className="text-2xl font-semibold">Inbox</h1>
           <p className="text-sm text-slate-500">Job emails from Gmail (read-only) · last check {data?.lastSync ? shortTime(data.lastSync) : "not recorded"}
-            {data?.pending ? <span className="ml-2 inline-flex items-center gap-1 text-indigo-600" data-testid="inbox-pending"><Loader2 className="size-3 animate-spin" />dot is reading {data.pending}</span> : null}</p>
+            {data?.pending ? <span className={cx("ml-2 inline-flex items-center gap-1", triageOnline ? "text-indigo-600" : "text-amber-700")} data-testid="inbox-pending">
+              {triageOnline ? <Loader2 className="size-3 animate-spin" /> : <AlertCircle className="size-3" />}
+              {data.pending} awaiting review{triageOnline ? "" : " · dot is offline"}
+            </span> : null}</p>
         </div>
         <div className="flex items-center gap-2">
           <label className="relative hidden sm:block"><Search className="absolute left-2.5 top-2.5 size-4 text-slate-400" />
@@ -189,7 +204,8 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
                     {m.due_text && !m.done_at && <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"><Clock className="size-2.5" />{m.due_text}</span>}
                     {m.company ? <span className="truncate rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-400">{m.company}</span>
                       : m.category!=="noise" && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">Not linked</span>}
-                    {m.triage_state==="pending" && <span className="inline-flex items-center gap-0.5 text-[10px] text-indigo-600"><Loader2 className="size-2.5 animate-spin" />dot is reading</span>}
+                    {m.triage_state==="pending" && <span className="text-[10px] text-indigo-600">Queued for review</span>}
+                    {m.triage_state==="failed" && <span className="text-[10px] text-amber-700">Review manually</span>}
                     {m.attachment_count>0 && <Paperclip className="size-3 text-slate-400" />}
                   </span>
                 </span>
@@ -200,7 +216,7 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
 
         {/* Reading pane */}
         <section aria-label="Email" className={cx("min-w-0 min-h-[60vh] overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900", !selected && "hidden lg:block")}>
-          {current ? <Reader key={current.id} mail={current} gmailAccount={gmailAccount} jobs={active} busy={busy}
+          {current ? <Reader key={current.id} mail={current} triageOnline={triageOnline} gmailAccount={gmailAccount} jobs={active} busy={busy}
             onBack={()=>pick(null)} onOpenJob={setOpenJob}
             onPatch={(changes,msg)=>perform(current.id,()=>patch(current.id,changes,msg))} onAutoRead={()=>patch(current.id,{needs_review:false}).catch(()=>{})} />
             : <div className="grid h-full min-h-[60vh] place-items-center p-8 text-center text-sm text-slate-500"><span><Mail className="mx-auto mb-2 size-8 text-slate-300" />Select an email to read it here.</span></div>}
@@ -212,8 +228,8 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
   </Shell>;
 }
 
-function Reader({ mail, gmailAccount, jobs, busy, onBack, onOpenJob, onPatch, onAutoRead }: {
-  mail:Mail; gmailAccount?:string; jobs:JobRow[]; busy:string; onBack:()=>void; onOpenJob:(id:string)=>void;
+function Reader({ mail, triageOnline, gmailAccount, jobs, busy, onBack, onOpenJob, onPatch, onAutoRead }: {
+  mail:Mail; triageOnline:boolean; gmailAccount?:string; jobs:JobRow[]; busy:string; onBack:()=>void; onOpenJob:(id:string)=>void;
   onPatch:(c:{job_id?:string;needs_review?:boolean;done?:boolean;category?:Category}, msg:string)=>void; onAutoRead:()=>void }) {
   const [full,setFull]=useState<Full|null>(null);
   const [failed,setFailed]=useState(false);
@@ -258,7 +274,8 @@ function Reader({ mail, gmailAccount, jobs, busy, onBack, onOpenJob, onPatch, on
           {mail.action_link && <a href={mail.action_link} target="_blank" rel="noreferrer" data-testid="reader-action-link" className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700"><ExternalLink className="size-3" />Open link</a>}
         </div>
       </div>}
-      {mail.triage_state==="pending" && <p className="mt-3 inline-flex items-center gap-1 text-xs text-indigo-600"><Loader2 className="size-3 animate-spin" />dot is still reading this email. It stays in Needs action until then.</p>}
+      {mail.triage_state==="pending" && <p className="mt-3 text-xs text-indigo-600">{triageOnline ? "Queued for dot to review." : "Dot is offline. This email is queued, and you can read it here now."}</p>}
+      {mail.triage_state==="failed" && <p className="mt-3 text-xs text-amber-700">Dot couldn’t classify this email. Review it below or open it in Gmail.</p>}
 
       <div className="mt-4 flex items-start gap-3">
         <Avatar name={sender(mail)} />

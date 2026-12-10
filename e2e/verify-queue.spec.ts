@@ -47,6 +47,7 @@ test("To verify queue highlights jobs, explains what to verify, and moves cleanl
 
   // Seeded Ready job (Bain) shows "Use original resume" + PDF download at top of Overview
   await page.getByTestId("stat-ready").click();
+  await page.getByTestId("search").fill("Bain & Company");
   await page.locator('[data-testid="job-row"][data-company="Bain & Company"]').click();
   await expect(page.getByTestId("drawer-resume-banner")).toContainText("Use original resume");
   await expect(page.getByTestId("drawer-resume-banner")).toContainText("vishal_sharma_resume.pdf");

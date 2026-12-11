@@ -5,7 +5,7 @@ Fills job applications from your Company Records profile when **you** press Star
 ## Install (once)
 1. Chrome → `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → pick this `extension/` folder.
 2. Dashboard → **Settings → Chrome extension → Create token**, copy it.
-3. Extension options (right-click the dot icon → Options): dashboard URL `https://company-records-opal.vercel.app`, paste the token, **Save and test**. It should say "Connected. Filling as <your name>".
+3. Extension options (right-click the dot icon → Options): your dashboard URL (from Vercel, e.g. `https://your-dashboard.vercel.app`), paste the token, **Save and test**. It should say "Connected. Filling as <your name>".
 
 To update from a ZIP, extract it, then replace the files in the **same folder Chrome already loads**. Keep the same folder path so Chrome keeps your token. Open `chrome://extensions`, click the reload ↻ icon on dot Apply Assistant, then refresh any application tab. If you load a different folder instead, disable the old copy and connect the new one in Options.
 

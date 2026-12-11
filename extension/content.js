@@ -192,7 +192,7 @@
           if (shown) {
             it.shown = shown; it.value = answer.answer; it.source = "ai";
             S.setBy.set(it.field.el, fieldState(it.field)); it.ui = "ai";
-            it.note = reply?.fallback || "AI answer: read before submitting.";
+            it.note = answer.saved ? "Your saved answer from an earlier application: check it fits." : (reply?.fallback || "AI answer: read before submitting.");
           } else {
             it.ui = "check"; it.note = "Couldn’t place this answer. Copy the draft or try again."; it.draft = answer.answer;
           }

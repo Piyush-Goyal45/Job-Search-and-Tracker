@@ -5,6 +5,7 @@ import { Shell } from "./Shell";
 import { ProfileDetails } from "./ProfileDetails";
 import { EMPTY_PROFILE_PLACEHOLDER, type ProfileShape } from "./ProfileDetails";
 import { Button, copyText, cx, inputCls, useToast } from "./ui";
+import { RESUME_FACTS_MAX } from "@/lib/resume-facts";
 
 type Profile = ProfileShape;
 type Keys = Record<string, { set: boolean; last4: string | null; from: string | null }>;
@@ -20,7 +21,7 @@ const GROUPS: { title: string; fields: [string, string, ("area" | "check")?][] }
     ["gender", "Gender"], ["disability", "Disability"], ["why_change", "Why I'm looking to change jobs", "area"], ["extra_notes", "Other facts the AI may use", "area"]] },
 ];
 const DOT_MODELS: Record<string, string[]> = {
-  "dot-claude": ["sonnet", "haiku", "opus"],
+  "dot-claude": ["haiku", "sonnet", "opus"],
   "dot-codex": ["default"],
   "dot-antigravity": [
     "default",
@@ -45,8 +46,8 @@ const DOT_MODELS: Record<string, string[]> = {
 };
 const isDot = (p: string) => p in DOT_MODELS;
 const DOT_MODEL_LABEL: Record<string, string> = {
-  sonnet: "Sonnet (recommended)",
-  haiku: "Haiku (fastest)",
+  sonnet: "Sonnet (uses more of your Claude limit)",
+  haiku: "Haiku (recommended: fastest, lightest on your Claude limit)",
   opus: "Opus (best, slowest)",
   default: "Default",
   "gemini-4-neon-low": "Gemini 4 Neon (Low)",
@@ -185,8 +186,9 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
         <ProfileDetails key={profileRevision} profile={profile} update={(patch) => setProfile((p) => ({ ...p, ...patch }))} />
         <div className="mt-4">
           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Resume facts (from your master resume)</h3>
-          <p className="mb-2 text-xs text-slate-500">The AI may only use what is written here and above. Keep the Do Not Claim list in it.</p>
+          <p className="mb-2 text-xs text-slate-500">The AI may only use what is written here and above. Keep the Do Not Claim list in it. Every AI answer sends this text, so keep it short: only the first {RESUME_FACTS_MAX.toLocaleString()} characters are used.</p>
           <textarea data-testid="p-resume_facts" className={cx(inputCls, "min-h-64 font-mono text-xs")} value={String(profile.resume_facts ?? "")} onChange={(e) => setProfile({ ...profile, resume_facts: e.target.value })} />
+          <p className={cx("mt-1 text-xs", String(profile.resume_facts ?? "").length > RESUME_FACTS_MAX ? "font-semibold text-red-600" : "text-slate-500")} data-testid="p-resume_facts-count">{String(profile.resume_facts ?? "").length.toLocaleString()} / {RESUME_FACTS_MAX.toLocaleString()} characters</p>
         </div>
       </section>
 

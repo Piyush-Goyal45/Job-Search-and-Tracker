@@ -10,7 +10,7 @@ export type DotProvider = (typeof DOT_PROVIDERS)[number];
 export const isDot = (p: string): p is DotProvider => (DOT_PROVIDERS as readonly string[]).includes(p);
 /** Models each dot-computer engine accepts. Claude and Antigravity pick a model; Codex uses its own default. */
 export const DOT_MODELS: Record<DotProvider, string[]> = {
-  "dot-claude": ["sonnet", "haiku", "opus"],
+  "dot-claude": ["haiku", "sonnet", "opus"],
   "dot-codex": ["default"],
   "dot-antigravity": [
     "default",
@@ -58,7 +58,7 @@ export const EMPTY_PROFILE: Profile = {
   why_change: "", extra_notes: "", resume_facts: "",
 };
 export type AIChoice = { provider: Provider; model: string; reasoning: Reasoning };
-export const DEFAULT_AI = { provider: "dot-claude", model: "sonnet", reasoning: "low" } satisfies AIChoice;
+export const DEFAULT_AI = { provider: "dot-claude", model: "haiku", reasoning: "low" } satisfies AIChoice;
 /** Gemini models tried in order when the chosen AI fails or Gemini is overloaded. */
 export const GEMINI_FALLBACKS = ["gemini-3.5-flash", "gemini-flash-lite-latest", "gemini-3-flash-preview"];
 

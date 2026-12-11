@@ -1,26 +1,37 @@
 // Claude Code and Codex CLIs, locked down the same way as Antigravity:
 // no tools, no MCP servers, no settings/memory files, an empty temp folder, and no app credentials in the env.
-import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAntigravity } from "./agy.mjs";
 
 export const ENGINES = ["claude", "codex", "antigravity"];
 export const CLAUDE_MODELS = ["sonnet", "haiku", "opus"];
+const WINDOWS = process.platform === "win32";
 // Codex uses its own sign-in folder so the dot computer's other Codex login and instructions never apply.
 export const CODEX_HOME = process.env.DOT_CODEX_HOME || join(homedir(), ".dot-answers", "codex");
 
-function cleanEnv(extra = {}) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    ["HOME", "PATH", "LANG", "LC_ALL", "USER", "XDG_RUNTIME_DIR"].includes(key)));
+// Only what a CLI needs to find its own sign-in and run. Windows needs its profile folders and system paths too.
+// Matched case-insensitively because Windows spells PATH as "Path".
+const ENV_ALLOW = ["HOME", "PATH", "LANG", "LC_ALL", "USER", "XDG_RUNTIME_DIR",
+  "USERPROFILE", "USERNAME", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR",
+  "TEMP", "TMP", "COMSPEC", "PATHEXT", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "NUMBER_OF_PROCESSORS"];
+export function cleanEnv(extra = {}, source = process.env) {
+  const env = Object.fromEntries(Object.entries(source).filter(([key]) => ENV_ALLOW.includes(key.toUpperCase())));
   return { ...env, ...extra };
 }
 
 function run(cmd, args, { input, ms, cwd, env }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, env, stdio: ["pipe", "pipe", "ignore"], detached: true });
-    const kill = () => { try { process.kill(-child.pid, "SIGKILL"); } catch { /* already exited */ } };
+    // POSIX: own process group so a timeout kills the CLI and its children. Windows: no new console window; taskkill /T does the same job.
+    const child = spawn(cmd, args, { cwd, env, stdio: ["pipe", "pipe", "ignore"], detached: !WINDOWS, windowsHide: true });
+    const kill = () => {
+      try {
+        if (WINDOWS) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+        else process.kill(-child.pid, "SIGKILL");
+      } catch { /* already exited */ }
+    };
     const timer = setTimeout(() => { kill(); reject(new Error(`${cmd} timed out`)); }, ms);
     let out = "";
     child.stdout.setEncoding("utf8");
@@ -32,17 +43,23 @@ function run(cmd, args, { input, ms, cwd, env }) {
   });
 }
 
-export function claudeArgs(system, model, reasoning) {
+// The system prompt (rules + profile + resume facts) goes in a file, not on the command line:
+// Windows caps a command line at 32,767 characters. Haiku is the default: short form answers don't need a bigger model.
+export function claudeArgs(systemFile, model, reasoning) {
   return ["-p", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--setting-sources", "",
-    "--disable-slash-commands", "--no-session-persistence", "--system-prompt", system,
-    "--model", CLAUDE_MODELS.includes(model) ? model : "sonnet", "--effort", reasoning === "off" ? "low" : reasoning,
+    "--disable-slash-commands", "--no-session-persistence", "--system-prompt-file", systemFile,
+    "--model", CLAUDE_MODELS.includes(model) ? model : "haiku", "--effort", reasoning === "off" ? "low" : reasoning,
     "--output-format", "json"];
 }
 
 export async function runClaude({ system, task, reasoning, model }, ms) {
   const cwd = await mkdtemp(join(tmpdir(), "dot-answer-"));
   try {
-    const out = await run("claude", claudeArgs(system, model, reasoning), { input: task, ms, cwd, env: cleanEnv({ CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", DISABLE_AUTOUPDATER: "1" }) });
+    const systemFile = join(cwd, "system.txt");
+    await writeFile(systemFile, system, "utf8");
+    // Skipping non-essential traffic (update checks, telemetry) cuts a cold start from ~60 s to ~2.5 s on Windows.
+    const out = await run("claude", claudeArgs(systemFile, model, reasoning), { input: task, ms, cwd,
+      env: cleanEnv({ CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" }) });
     const r = JSON.parse(out);
     if (r.is_error || typeof r.result !== "string" || !r.result.trim()) throw new Error("Claude did not return an answer");
     return r.result;

@@ -1,6 +1,6 @@
 import type { JobRow } from "./queries";
 
-/** How good a job is for Vishal right now (higher = better). Used to order every queue.
+/** How good a job is for you right now (higher = better). Used to order every queue.
  *  Match % carries most weight; priority, experience asked, freshness and ready-to-use help on top;
  *  stretch / verify / internship tags and stale postings push a job down. */
 export function fitScore(j: Pick<JobRow, "match_pct" | "priority" | "experience" | "posted_at" | "title" | "applicants" | "easy_apply" | "resumes" | "referrals" | "salary_text">): number {

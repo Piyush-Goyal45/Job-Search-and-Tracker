@@ -1,4 +1,4 @@
-// Reads job emails the Gmail sync couldn't settle by rules and decides what needs Vishal's attention.
+// Reads job emails the Gmail sync couldn't settle by rules and decides what needs your attention.
 // Runs on dot's computer: Antigravity (free), Gemini as backup. Never replies to or changes anything in Gmail.
 // Usage: TRIAGE_SCHEMA=public|test… DATABASE_URL=… node worker/email_triage.mjs [--once]
 import { setTimeout as wait } from "node:timers/promises";

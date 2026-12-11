@@ -61,7 +61,7 @@ export function mailStage(current: string, kind: string) {
   if (ORDER.indexOf(next) > ORDER.indexOf(current === "ghosted" ? "applied" : current)) return next;
 }
 
-// ---- Triage: what needs Vishal's attention (7 Dec). Rules decide only the clear-cut cases; the rest go to dot's AI worker. ----
+// ---- Triage: what needs your attention (7 Dec). Rules decide only the clear-cut cases; the rest go to dot's AI worker. ----
 export type Category = "action" | "update" | "receipt" | "noise";
 // Platform nudges and marketing that look job-related but never need him (6–7 Dec: Naukri "recruiters can't see you" was read as an interview).
 const NOISE_SUBJECT = /recruiters? can['’]?t see you|profile is (now )?live|complete your profile|update your (profile|resume)|profile (views?|strength|score)|who viewed your profile|reviews? (&|and) salar|salar(y|ies) (insights|of)|companies you applied to|jobs? (for|matching) you|job alert|recommended (jobs|for you)|top job picks|is hiring|are hiring|new jobs|webinar|newsletter|weekly digest|% off|discount|premium|upgrade/i;

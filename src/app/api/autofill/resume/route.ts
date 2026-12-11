@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   const [r] = valid
     ? await sql`select filename, pdf, label from resumes where job_id=${id} and is_current and octet_length(pdf)>0 order by created_at desc limit 1`
     : [];
-  const [fallback] = r ? [r] : await sql`select filename, pdf, label from resumes where is_current and octet_length(pdf)>0 and filename='vishal_sharma_resume.pdf' order by created_at desc limit 1`;
+  const [fallback] = r ? [r] : await sql`select filename, pdf, label from resumes where is_current and octet_length(pdf)>0 and label !~* 'tailor' order by created_at desc limit 1`;
   if (!fallback) return NextResponse.json({ error: "No resume PDF found" }, { status: 404 });
   return new NextResponse(new Uint8Array(fallback.pdf as Buffer), { headers: {
     "Content-Type": "application/pdf", "X-Filename": encodeURIComponent(String(fallback.filename)), "X-Resume-Label": encodeURIComponent(String(fallback.label ?? "")),

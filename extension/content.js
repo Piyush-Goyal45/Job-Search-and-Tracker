@@ -61,7 +61,7 @@
     const r = await send({ cmd: "resume", jobId: S.jobId });
     if (!r?.ok) return null;
     const bytes = Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0));
-    S.resume = { file: new File([bytes], r.filename || "vishal_sharma_resume.pdf", { type: "application/pdf" }), label: r.label, source: r.source };
+    S.resume = { file: new File([bytes], r.filename || "resume.pdf", { type: "application/pdf" }), label: r.label, source: r.source };
     return S.resume;
   }
 

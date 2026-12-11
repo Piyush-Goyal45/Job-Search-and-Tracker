@@ -2,7 +2,7 @@
 // Questions answered before are reused from the answers table first, so they cost no AI call.
 import { sql } from "./db";
 import { complete } from "./llm";
-import { GEMINI_FALLBACKS, PROVIDER_LABEL, allSettings, getAI, getProfile, isDot, providerKey, type Profile, type Provider } from "./settings";
+import { PROVIDER_LABEL, allSettings, getAI, getProfile, isDot, type Profile, type Provider } from "./settings";
 import { completeOnDot } from "./dot-queue";
 import { answerLimit } from "./answer-limits";
 import { RESUME_FACTS_MAX } from "./resume-facts";
@@ -116,8 +116,8 @@ ${extra}`;
     return map;
   };
   const label = (p: string) => PROVIDER_LABEL[p as Provider] ?? p;
-  // Chosen AI first; then Gemini models in order. Never more than one attempt per option.
-  const ask = async (extra = "", allowFallback = true) => {
+  // The chosen AI, one attempt (the laptop helper may itself switch engines). No Gemini fallback.
+  const ask = async (extra = "") => {
     const errors: string[] = [];
     const chosen = provider;
     try {
@@ -132,20 +132,8 @@ ${extra}`;
       }
       return parse(await complete(provider as never, model, ai.reasoning, system, task(extra), budget, AbortSignal.timeout(Math.max(5_000, left() - 8_000))));
     } catch (e) { errors.push(`${label(chosen)}: ${e instanceof Error ? e.message : "failed"}`); }
-    if (allowFallback && await providerKey("gemini")) {
-      for (const gm of GEMINI_FALLBACKS) {
-        if (chosen === "gemini" && gm === model) continue;
-        if (left() < 6_000) break;
-        try {
-          const answers = parse(await complete("gemini", gm, "low", system, task(extra), budget, AbortSignal.timeout(Math.min(15_000, left() - 2_000))));
-          fallback = `${label(chosen)} was unavailable, so Gemini (${gm}) wrote this.`;
-          provider = "gemini"; model = gm;
-          return answers;
-        } catch (e) { errors.push(`Gemini ${gm}: ${e instanceof Error ? e.message : "failed"}`); }
-      }
-    }
     console.error("answer generation failed", errors.join(" | "));
-    throw new Error(`Every AI option is busy right now, so no answer was written. Try Ask dot again in a minute. (${errors.map((x) => x.slice(0, 90)).join("; ")})`);
+    throw new Error(`Every AI option is busy right now, so no answer was written. Check that the helper is running on your laptop, then try Ask dot again. (${errors.map((x) => x.slice(0, 90)).join("; ")})`);
   };
   const check = (q: Question, input: string): Answer => {
     if (!input) return { id: q.id, answer: "", warning: "No answer returned. Please review this field." };
@@ -163,7 +151,7 @@ ${extra}`;
   // One bounded rewrite with whichever AI answered, when time allows.
   if (bad.length && left() > 25_000 && (options?.retrySingle || answers.some((a) => got.has(a.id) && a.warning))) {
     try {
-      const fix = await ask(`Rewrite the following invalid answers. Return only these IDs. Return one answer per requested ID, even if your first response omitted it. Keep each response natural, truthful and within its stated limit: ${JSON.stringify(bad.map(({ id, warning }) => ({ id, warning })))}`, false);
+      const fix = await ask(`Rewrite the following invalid answers. Return only these IDs. Return one answer per requested ID, even if your first response omitted it. Keep each response natural, truthful and within its stated limit: ${JSON.stringify(bad.map(({ id, warning }) => ({ id, warning })))}`);
       answers = questions.map((q, i) => bad.includes(answers[i]) && fix.has(q.id) ? check(q, fix.get(q.id)!) : answers[i]);
     } catch { /* retain valid answers and leave invalid fields for review */ }
   }

@@ -93,7 +93,7 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
         <div className="flex-1 overflow-y-auto px-6 py-5 scrollbar-thin">
           {tab === "Overview" && (() => {
             const curResume = job.resumes[0];
-            const isTailored = Boolean(curResume && (/tailor/i.test(curResume.label) || (curResume.filename && curResume.filename !== "vishal_sharma_resume.pdf")));
+            const isTailored = Boolean(curResume && /tailor/i.test(curResume.label));
             return (
             <div className="space-y-5">
               <div data-testid="drawer-resume-banner"

@@ -22,12 +22,6 @@ async function need(p: ApiProvider) {
 export async function listModels(p: Provider): Promise<string[]> {
   if (isDot(p)) return DOT_MODELS[p];
   const k = await need(p);
-  if (p === "gemini") {
-    const r = await call("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": k } });
-    if (!r.ok) fail("Gemini", r);
-    return (r.body.models ?? []).filter((m: { supportedGenerationMethods?: string[]; name: string }) => m.supportedGenerationMethods?.includes("generateContent") && !/tts|image|embedding|aqa|live|audio/.test(m.name))
-      .map((m: { name: string }) => m.name.replace(/^models\//, ""));
-  }
   if (p === "anthropic") {
     const r = await call("https://api.anthropic.com/v1/models?limit=100", { headers: { "x-api-key": k, "anthropic-version": "2023-06-01" } });
     if (!r.ok) fail("Anthropic", r);
@@ -45,20 +39,6 @@ const BUDGET: Record<Reasoning, number> = { off: 0, low: 1024, medium: 4096, hig
 /** Returns the model's text. `system` holds the rules and facts; `user` holds the task. */
 export async function complete(p: ApiProvider, model: string, reasoning: Reasoning, system: string, user: string, maxTokens = 2000, signal?: AbortSignal): Promise<string> {
   const k = await need(p);
-  if (p === "gemini") {
-    const thinking = /gemini-3/.test(model)
-      ? (reasoning === "off" || reasoning === "low" ? { thinkingLevel: "low" } : { thinkingLevel: "high" })
-      : { thinkingBudget: reasoning === "off" && /pro/.test(model) ? 128 : BUDGET[reasoning] };
-    const body = (withThinking: boolean) => JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { maxOutputTokens: maxTokens + (withThinking ? BUDGET[reasoning] : 0), temperature: 0.6, responseMimeType: "application/json", ...(withThinking ? { thinkingConfig: thinking } : {}) },
-    });
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    let r = await call(url, { method: "POST", headers: { "x-goog-api-key": k, "Content-Type": "application/json" }, body: body(true) }, signal);
-    if (!r.ok && r.status === 400) r = await call(url, { method: "POST", headers: { "x-goog-api-key": k, "Content-Type": "application/json" }, body: body(false) }, signal);
-    if (!r.ok) fail("Gemini", r);
-    return (r.body.candidates?.[0]?.content?.parts ?? []).filter((x: { thought?: boolean }) => !x.thought).map((x: { text?: string }) => x.text ?? "").join("");
-  }
   if (p === "anthropic") {
     const think = reasoning !== "off" ? { thinking: { type: "enabled", budget_tokens: Math.max(1024, BUDGET[reasoning]) } } : {};
     const r = await call("https://api.anthropic.com/v1/messages", {

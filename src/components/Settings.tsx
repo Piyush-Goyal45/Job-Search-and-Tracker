@@ -75,7 +75,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
   const [d, setD] = useState<Data | null>(null);
   const [profileRevision, setProfileRevision] = useState(0);
   const [profile, setProfile] = useState<Profile>(EMPTY_PROFILE_PLACEHOLDER);
-  const [ai, setAI] = useState({ provider: "gemini", model: "", reasoning: "low" });
+  const [ai, setAI] = useState({ provider: "dot-claude", model: "haiku", reasoning: "low" });
   const [models, setModels] = useState<string[]>([]);
   const [modelErr, setModelErr] = useState("");
   const [keyInput, setKeyInput] = useState("");
@@ -159,7 +159,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
           <span className="text-xs text-slate-500">Saved: {d.providers.find((p) => p.id === d.ai.provider)?.label} · {d.ai.model} · reasoning {d.ai.reasoning}</span>
         </div>
         {test && <p data-testid="ai-test-result" className={cx("mt-2 rounded-lg p-3 text-sm", test.error ? "bg-rose-50 text-rose-800" : "bg-emerald-50 text-emerald-900")}>{test.error ?? `“${test.answer}” · ${((test.ms ?? 0) / 1000).toFixed(1)}s${test.fallback ? ` · ${test.fallback}` : ""}`}</p>}
-        {onDot ? <p className="mt-3 text-xs text-slate-500">No API key required: this runs on the dot computer with its own sign-in, the same way dot answers in Slack. If it can’t answer, Claude or Antigravity on the dot computer tries next, then Gemini, and the panel tells you which one wrote the answer.</p> : <div className="mt-4 rounded-xl bg-slate-50 p-3">
+        {onDot ? <p className="mt-3 text-xs text-slate-500">No API key required: the helper on your laptop answers with Claude Code and your own Claude sign-in. Keep the helper running while you apply. Questions you have answered before are reused without asking the AI.</p> : <div className="mt-4 rounded-xl bg-slate-50 p-3">
           <p className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4" />{d.providers.find((p) => p.id === ai.provider)?.label} key</p>
           <p className="mt-1 text-xs text-slate-500" data-testid="key-status">{key?.set ? `Saved (ends in ${key.last4}${key.from === "server" ? ", set on the server" : ""}). Keys are stored encrypted and never shown again.` : "No key yet."}</p>
           <div className="mt-2 flex flex-wrap gap-2">

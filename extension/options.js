@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-chrome.storage.local.get(["baseUrl", "token"]).then((c) => { $("u").value = c.baseUrl || "https://company-records-opal.vercel.app"; $("t").value = c.token || ""; });
+chrome.storage.local.get(["baseUrl", "token"]).then((c) => { $("u").value = c.baseUrl || ""; $("t").value = c.token || ""; });
 $("save").onclick = async () => {
   const baseUrl = $("u").value.trim().replace(/\/+$/, ""), token = $("t").value.trim();
   await chrome.storage.local.set({ baseUrl, token });

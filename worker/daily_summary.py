@@ -1,10 +1,10 @@
 """Prints a short Slack-ready summary of what needs attention today. Usage: python daily_summary.py [public|test]
 Prints NOTHING (empty) when there is nothing to act on."""
-import sys
+import os, sys
 from db import connect
 
 schema = sys.argv[1] if len(sys.argv) > 1 else "public"
-URL = "https://company-records-opal.vercel.app"
+URL = os.environ.get("DASHBOARD_URL", "")
 c = connect(schema)
 today = "(now() at time zone 'Asia/Kolkata')::date"
 due = c.execute(f"""select c.name, j.title, j.follow_up_at, j.stage from jobs j join companies c on c.id=j.company_id

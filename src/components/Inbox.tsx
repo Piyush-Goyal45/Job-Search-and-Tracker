@@ -269,7 +269,7 @@ function Reader({ mail, gmailAccount, jobs, busy, onBack, onOpenJob, onPatch, on
           </div>
           <p className="text-xs text-slate-500 sm:hidden">{fullTime(mail.received_at)}</p>
           <button onClick={()=>setDetails(!details)} className="inline-flex items-center gap-0.5 text-xs text-slate-500 hover:text-slate-700" data-testid="reader-details-toggle">
-            to {full?.to_addr ? (/vishal/i.test(full.to_addr) ? "me" : full.to_addr.split(",")[0]) : "me"}<ChevronDown className={cx("size-3 transition", details && "rotate-180")} /></button>
+            to {(() => { const n = (full?.to_addr ?? "").split(",").filter((x) => x.trim()).length; return n > 1 ? `me + ${n - 1} more` : "me"; })()}<ChevronDown className={cx("size-3 transition", details && "rotate-180")} /></button>
           {details && <dl className="mt-1 grid grid-cols-[4rem_1fr] gap-x-2 gap-y-0.5 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700" data-testid="reader-details">
             <dt className="text-slate-500">from:</dt><dd className="break-all">{mail.from_name ? `${mail.from_name} <${mail.from_addr}>` : mail.from_addr}</dd>
             <dt className="text-slate-500">to:</dt><dd className="break-all">{full?.to_addr || "—"}</dd>

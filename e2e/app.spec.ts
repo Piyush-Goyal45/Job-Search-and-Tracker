@@ -115,7 +115,7 @@ test("T11 mark referral as sent", async ({ page }) => {
   await page.reload();
   await hydrated(page);
   await row(page, "Bain").click();
-  await page.getByRole("tab", { name: /Referrals/ }).click();
+  await page.getByRole("tab", { name: /Outreach/ }).click();
   await expect(page.getByTestId("referral-status")).toHaveValue("sent");
   await expect(page.getByTestId("referral-card")).toContainText("sent");
 });

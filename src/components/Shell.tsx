@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Briefcase, CircleHelp, Download, Inbox, MessageCircle, KanbanSquare, LayoutDashboard, LogOut, Plus, Settings } from "lucide-react";
+import { BarChart3, Briefcase, CircleHelp, Download, Inbox, MessageCircle, KanbanSquare, LayoutDashboard, LogOut, Plus, Settings } from "lucide-react";
 import { STAGES } from "@/lib/stages";
 import { triggerGmailSync, triggerInitialReloadSync } from "@/lib/gmail-sync-client";
 import { Modal } from "./Modal";
+import { PageSwitcher } from "./PageSwitcher";
 import { ThemeToggle } from "./ThemeToggle";
 import { Button, cx } from "./ui";
 
@@ -13,9 +14,9 @@ export function Shell({ children, onAdd, slackThread, fullHeight = false }: { ch
   const [guide, setGuide] = useState(false);
   const descriptions: Record<string, string> = {
     saved: "Keep for later or review fit. This is outside the apply queue.",
-    verify: "Needs a quick check before applying — for example, confirming it’s still open, checking the tech stack, or reading the full JD.",
+    verify: "A promising lead with one named check left — for example confirming it’s still open, the experience asked, the tech stack, or the role behind a hiring post.",
     tailoring: "A role-specific resume is being prepared or reviewed.",
-    ready: "The resume is ready. Apply on the listing, then mark it Applied.",
+    ready: "Verified open and a fit for your stack and experience, with the resume ready. Apply, mark it Applied, then email the hiring contact.",
     blocked: "You tried to apply but couldn’t submit. Add a reason and a retry date if useful.",
     applied: "You submitted an application and are waiting for a response.",
     screening: "An assessment, recruiter screen, or initial review is in progress.",
@@ -38,6 +39,7 @@ export function Shell({ children, onAdd, slackThread, fullHeight = false }: { ch
     { href: "/", label: "Home", icon: LayoutDashboard },
     { href: "/board", label: "Board", icon: KanbanSquare },
     { href: "/inbox", label: "Inbox", icon: Inbox },
+    { href: "/sources", label: "Sources", icon: BarChart3 },
     { href: "/settings", label: "Settings", icon: Settings },
   ];
   return (
@@ -55,11 +57,12 @@ export function Shell({ children, onAdd, slackThread, fullHeight = false }: { ch
                 aria-label={n.label} title={n.label}
                 className={cx("inline-flex items-center gap-1.5 rounded-lg px-2 sm:px-3 py-1.5 text-sm font-medium",
                   path === n.href ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100")}>
-                <n.icon className="size-4" /><span className="hidden md:inline">{n.label}</span>
+                <n.icon className="size-4" /><span className="hidden lg:inline">{n.label}</span>
               </Link>
             ))}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
+            <PageSwitcher pages={nav} />
             <ThemeToggle />
             <button type="button" onClick={() => setGuide(true)} aria-label="Stage guide" title="Stage guide" className="hidden sm:inline-flex items-center gap-1 rounded-lg p-2 text-slate-600 hover:bg-slate-100"><CircleHelp className="size-4" /><span className="hidden lg:inline text-sm">Stages</span></button>
             {slackThread && <a href={slackThread} target="_blank" rel="noreferrer" aria-label="Ask dot in Slack" title="Ask dot in Slack" className="hidden sm:inline-flex items-center gap-1 rounded-lg p-2 text-slate-600 hover:bg-slate-100"><MessageCircle className="size-4" /><span className="hidden lg:inline text-sm">Ask dot</span></a>}

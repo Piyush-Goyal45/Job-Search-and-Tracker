@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Archive, ArchiveRestore, ArrowUpRight, Copy, ExternalLink, FileDown, Loader2, Mail, Plus, Upload, X } from "lucide-react";
 import { STAGES, verifyReasons } from "@/lib/stages";
 import type { JobRow } from "./useJobs";
+import { MatchEvidenceCard } from "./Evidence";
 import { Button, copyText, cx, fmtDate, fmtDateTime, inputCls, MatchPill, PlatformBadge, StageBadge, stageSelectCls, useToast } from "./ui-extra";
 
 type Detail = {
@@ -10,7 +11,7 @@ type Detail = {
   emails: { id: string; from_addr: string; from_name: string | null; subject: string; snippet: string; received_at: string; kind: string; needs_review: boolean; category: string | null; summary: string | null; due_text: string | null; action_link: string | null; done_at: string | null }[];
   events: { id: string; actor: string; type: string; detail: Record<string, unknown> | null; created_at: string }[];
 };
-const TABS = ["Overview", "Resume", "Answers", "Referrals", "Emails", "Job description", "Timeline"] as const;
+const TABS = ["Overview", "Resume", "Answers", "Outreach", "Emails", "Job description", "Timeline"] as const;
 const CAT_LABEL: Record<string, string> = { action: "Needs your action", update: "Update", receipt: "Application receipt" };
 const KIND: Record<string, string> = { applied_ack: "Application received", assessment: "Assessment", interview: "Interview", rejection: "Rejection", offer: "Offer", other: "Other" };
 const REF_STATUS = [["to_contact", "Not contacted"], ["sent", "Message sent"], ["replied", "Replied"], ["referred", "Referred"], ["no_reply", "No reply"]];
@@ -32,7 +33,7 @@ function describe(e: Detail["events"][number]): string {
 export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
   job: JobRow; onClose: () => void;
   onPatch: (id: string, data: Record<string, unknown>, msg?: string) => Promise<boolean>;
-  onPatchReferral: (jobId: string, refId: string, data: { status?: string; message?: string }, msg?: string) => void;
+  onPatchReferral: (jobId: string, refId: string, data: { status?: string; message?: string; subject?: string; email?: string }, msg?: string) => void;
   reload: () => Promise<void>;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
@@ -77,12 +78,12 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
               {job.archived ? <><ArchiveRestore className="size-3.5" />Restore</> : <><Archive className="size-3.5" />Archive</>}
             </Button>
           </div>
-          <nav className="mt-4 -mb-3 flex gap-1 overflow-x-auto scrollbar-thin" role="tablist">
+          <nav className="mt-4 -mb-3 flex gap-x-0.5 overflow-x-auto scrollbar-thin sm:flex-wrap sm:overflow-visible" role="tablist" aria-label="Job details">
             {TABS.map((t) => {
-              const badge = t === "Referrals" ? job.referrals.length : t === "Emails" ? job.email_count : t === "Resume" ? job.resumes.length : 0;
+              const badge = t === "Outreach" ? job.referrals.length : t === "Emails" ? job.email_count : t === "Resume" ? job.resumes.length : 0;
               return (
                 <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-                  className={cx("whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium", tab === t ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-800")}>
+                  className={cx("shrink-0 whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium sm:px-2", tab === t ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-800")}>
                   {t}{badge > 0 && <span className="ml-1 rounded-full bg-slate-100 px-1.5 text-xs">{badge}</span>}
                 </button>
               );
@@ -118,14 +119,15 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
                   </a>
                 )}
               </div>
-              {verifyReasons(job.title, job.stage).length > 0 && (
+              {verifyReasons(job.title, job.stage, job.verify_reasons).length > 0 && (
                 <div className="rounded-xl bg-fuchsia-50 p-3 text-sm text-fuchsia-950 ring-1 ring-fuchsia-300" data-testid="drawer-verify-box">
                   <p className="text-xs font-semibold uppercase tracking-wide text-fuchsia-800">What to verify</p>
                   <ul className="mt-1 list-disc pl-5 text-xs space-y-0.5">
-                    {verifyReasons(job.title, job.stage).map((r) => <li key={r}>{r}</li>)}
+                    {verifyReasons(job.title, job.stage, job.verify_reasons).map((r) => <li key={r}>{r}</li>)}
                   </ul>
                 </div>
               )}
+              <MatchEvidenceCard job={job} />
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Applied on"><input type="date" className={inputCls} value={job.applied_at ? job.applied_at.slice(0, 10) : ""} onChange={(e) => patch({ applied_at: e.target.value || null }, "Saved")} /></Field>
                 <Field label={job.stage === "blocked" ? "Retry date" : "Follow-up"}><input type="date" className={inputCls} value={job.follow_up_at ?? ""} onChange={(e) => patch({ follow_up_at: e.target.value || null }, "Saved")} /></Field>
@@ -157,7 +159,7 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
 
           {tab === "Resume" && <ResumeTab job={job} reload={reload} />}
           {tab === "Answers" && <AnswersTab job={job} />}
-          {tab === "Referrals" && <ReferralsTab job={job} onPatchReferral={onPatchReferral} reload={reload} />}
+          {tab === "Outreach" && <OutreachTab job={job} onPatchReferral={onPatchReferral} reload={reload} />}
 
           {tab === "Emails" && (
             <div className="space-y-3">
@@ -263,47 +265,101 @@ function ResumeTab({ job, reload }: { job: JobRow; reload: () => Promise<void> }
   );
 }
 
-function ReferralsTab({ job, onPatchReferral, reload }: { job: JobRow; onPatchReferral: (jobId: string, refId: string, data: { status?: string; message?: string }, msg?: string) => void; reload: () => Promise<void> }) {
+const KIND_LABEL: Record<string, string> = { recruiter: "Recruiter", hiring_manager: "Hiring manager", post_author: "Hiring post author", referral: "Referral" };
+type Contact = JobRow["referrals"][number];
+
+function ContactCard({ job, r, onPatchReferral }: { job: JobRow; r: Contact; onPatchReferral: (jobId: string, refId: string, data: { status?: string; message?: string; subject?: string; email?: string }, msg?: string) => void }) {
+  const toast = useToast();
+  const hiring = r.kind !== "referral";
+  const subject = r.subject || `Application: ${job.title} at ${job.company}`;
+  const mailto = r.email ? `mailto:${r.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(r.message ?? "")}` : null;
+  return (
+    <div className={cx("rounded-xl border p-3", hiring ? "border-slate-200 border-l-2 border-l-indigo-500 bg-white" : "border-slate-200 bg-white")} data-testid={hiring ? "contact-card" : "referral-card"} data-kind={r.kind}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="font-semibold">{r.name}</p>
+            <span className="rounded-full bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600 ring-1 ring-slate-200">{KIND_LABEL[r.kind] ?? r.kind}</span>
+            {r.is_alumni && <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800 ring-1 ring-amber-200" data-testid="alumni-badge">LPU alumni</span>}
+            {r.tenure_months != null && <span className="text-[11px] text-slate-500">{r.tenure_months < 12 ? `${r.tenure_months} mo` : `${(r.tenure_months / 12).toFixed(1)} yrs`} at {job.company}</span>}
+          </div>
+          {r.title && <p className="text-xs text-slate-500">{r.title}</p>}
+        </div>
+        <select aria-label="Contact status" data-testid="referral-status" value={r.status} onChange={(e) => onPatchReferral(job.id, r.id, { status: e.target.value }, "Status updated")} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs">
+          {REF_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+      </div>
+      {(r.evidence || r.reason) && <p className="mt-1 text-xs italic text-slate-500">{r.evidence || r.reason}</p>}
+      {r.email && (
+        <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs" data-testid="contact-email">
+          <Mail className="size-3.5 text-slate-400" /><span className="font-medium">{r.email}</span>
+          <span className={cx("rounded px-1 text-[10.5px] font-semibold", r.email_status === "verified" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{r.email_status === "verified" ? "verified" : r.email_status === "catch_all" ? "catch-all: may bounce" : "not verified"}</span>
+        </p>
+      )}
+      {r.message && (
+        <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+          {r.email && <p className="text-xs text-slate-500"><span className="font-semibold">Subject:</span> {subject}</p>}
+          <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700" data-testid="contact-message">{r.message}</p>
+        </div>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {r.message && <Button size="sm" variant="primary" data-testid="copy-message" onClick={async () => toast((await copyText(r.email ? `Subject: ${subject}\n\n${r.message}` : r.message!)) ? "Draft copied" : "Couldn't copy")}><Copy className="size-3.5" />{r.email ? "Copy email" : "Copy message"}</Button>}
+        {mailto && <a href={mailto} data-testid="mailto" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ring-1 ring-slate-200 bg-white hover:bg-slate-50"><Mail className="size-3.5" />Open in mail app</a>}
+        {r.linkedin_url && <a href={r.linkedin_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#0a66c2] hover:underline">LinkedIn profile<ExternalLink className="size-3" /></a>}
+        {r.status === "to_contact" && <Button size="sm" data-testid="mark-sent" onClick={() => onPatchReferral(job.id, r.id, { status: "sent" }, "Marked sent · follow-up in 5 business days")}>Mark sent</Button>}
+        {r.sent_at && <span className="text-xs text-slate-400">sent {fmtDate(r.sent_at)}</span>}
+        {r.followup_at && r.status === "sent" && <span className="text-xs font-medium text-indigo-700" data-testid="followup-date">Follow up {fmtDate(r.followup_at)}</span>}
+      </div>
+    </div>
+  );
+}
+
+function OutreachTab({ job, onPatchReferral, reload }: { job: JobRow; onPatchReferral: (jobId: string, refId: string, data: { status?: string; message?: string; subject?: string; email?: string }, msg?: string) => void; reload: () => Promise<void> }) {
   const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ name: "", title: "", linkedin_url: "", message: "" });
+  const [f, setF] = useState({ name: "", title: "", linkedin_url: "", message: "", kind: "referral", email: "" });
   const [err, setErr] = useState("");
   const toast = useToast();
+  const hiring = job.referrals.filter((r) => r.kind !== "referral");
+  const referrals = job.referrals.filter((r) => r.kind === "referral");
   async function add(e: React.FormEvent) {
     e.preventDefault(); setErr("");
     const r = await fetch(`/api/jobs/${job.id}/referrals`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
     if (!r.ok) { setErr((await r.json().catch(() => ({}))).error || "Couldn't add"); return; }
-    setF({ name: "", title: "", linkedin_url: "", message: "" }); setAdding(false); await reload(); toast("Referral contact added");
+    setF({ name: "", title: "", linkedin_url: "", message: "", kind: "referral", email: "" }); setAdding(false); await reload(); toast("Contact added");
   }
   return (
-    <div className="space-y-3">
-      {!job.referrals.length && !adding && <Empty icon={<Plus className="size-5" />}>No referral contacts yet. Ask dot to find people at {job.company}, or add one yourself.</Empty>}
-      {job.referrals.map((r) => (
-        <div key={r.id} className="rounded-xl border border-slate-200 p-3" data-testid="referral-card">
-          <div className="flex items-start justify-between gap-2">
-            <div><p className="font-semibold">{r.name}</p>{r.title && <p className="text-xs text-slate-500">{r.title}</p>}</div>
-            <select aria-label="Referral status" data-testid="referral-status" value={r.status} onChange={(e) => onPatchReferral(job.id, r.id, { status: e.target.value }, "Referral updated")} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">
-              {REF_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-          </div>
-          {r.reason && <p className="mt-1 text-xs italic text-slate-500">{r.reason}</p>}
-          {r.message && <p className="mt-2 whitespace-pre-wrap rounded-md bg-slate-50 p-2 text-sm text-slate-700">{r.message}</p>}
-          <div className="mt-2 flex flex-wrap gap-2 items-center">
-            {r.message && <Button size="sm" variant="primary" onClick={async () => toast((await copyText(r.message!)) ? "Message copied" : "Couldn't copy")}><Copy className="size-3.5" />Copy message</Button>}
-            {r.linkedin_url && <a href={r.linkedin_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#0a66c2] hover:underline">Open LinkedIn profile<ExternalLink className="size-3" /></a>}
-            {r.sent_at && <span className="text-xs text-slate-400">sent {fmtDate(r.sent_at)}</span>}
-          </div>
-        </div>
-      ))}
+    <div className="space-y-4" data-testid="outreach-tab">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <h2 className="text-base font-semibold text-slate-900">Outreach</h2>
+        {!adding && <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-3.5" />Add contact</Button>}
+      </div>
+      <p className="text-xs text-slate-600" data-testid="outreach-rules">
+        Email the hiring contact after applying, ask one referral at a time, and follow up once after five business days.
+      </p>
+      <section className="space-y-2">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">Hiring contacts <span className="rounded-md bg-slate-100 px-1.5 text-xs font-medium tabular-nums text-slate-600">{hiring.length}</span></h3>
+        {!hiring.length && <Empty icon={<Mail className="size-5" />}>No recruiter or hiring manager found yet. dot looks one up once the job is a verified fit.</Empty>}
+        {hiring.map((r) => <ContactCard key={r.id} job={job} r={r} onPatchReferral={onPatchReferral} />)}
+      </section>
+      <section className="space-y-2">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">Referrals <span className="rounded-md bg-slate-100 px-1.5 text-xs font-medium tabular-nums text-slate-600">{referrals.length}</span></h3>
+        {!referrals.length && !adding && <Empty icon={<Plus className="size-5" />}>No referral contacts yet. Ask dot to find people at {job.company}, or add one yourself.</Empty>}
+        {referrals.map((r) => <ContactCard key={r.id} job={job} r={r} onPatchReferral={onPatchReferral} />)}
+      </section>
       {adding ? (
         <form onSubmit={add} className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-3 space-y-2">
+          <select aria-label="Contact type" className={inputCls} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
+            <option value="referral">Referral</option><option value="recruiter">Recruiter</option><option value="hiring_manager">Hiring manager</option>
+          </select>
           <input className={inputCls} placeholder="Name *" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <input className={inputCls} placeholder="Role at the company" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+          <input className={inputCls} placeholder="Work email (optional)" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
           <input className={inputCls} placeholder="LinkedIn profile URL" value={f.linkedin_url} onChange={(e) => setF({ ...f, linkedin_url: e.target.value })} />
           <textarea className={cx(inputCls, "min-h-20")} placeholder="Message (optional)" value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} />
           {err && <p className="text-sm text-rose-600">{err}</p>}
           <div className="flex gap-2 justify-end"><Button type="button" variant="ghost" size="sm" onClick={() => setAdding(false)}>Cancel</Button><Button type="submit" variant="primary" size="sm">Add contact</Button></div>
         </form>
-      ) : <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-3.5" />Add contact</Button>}
+      ) : null}
     </div>
   );
 }

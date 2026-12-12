@@ -15,7 +15,8 @@ Built with **Next.js 15 · TypeScript · Tailwind CSS v4 · Supabase Postgres**,
 ## Environment variables
 | Name | Purpose |
 |---|---|
-| `DATABASE_URL` | Server-only Supabase **transaction pooler** URI (port 6543). Set it in Vercel as a secret. Use a separate test database for preview deployments. |
+| `DATABASE_URL` | Server-only Supabase **transaction pooler** URI (port 6543). Use the Production target in Vercel. |
+| `PREVIEW_DATABASE_URL` | Optional separate test database URI for Vercel Preview, with `DB_SCHEMA` set to a `test*` schema. Previews without both settings return HTTP 503. |
 | `APP_USERNAME` / `APP_PASSWORD` | Dashboard login |
 | `SESSION_SECRET` | Random string used to sign the session cookie |
 | `DB_SCHEMA` | Optional; defaults to `public` (tests use `test`) |
@@ -35,6 +36,16 @@ The dashboard and workers connect to PostgreSQL directly. The project URL and ro
 Apply `db/migrations/008_server_only_access.sql` after the earlier migrations with the tracker schema first on the PostgreSQL search path. It enables row-level security and revokes Data API access to the tracker tables and event sequence. The dashboard connection and the dedicated answer queue role retain their existing access. For new tables, apply the same access restrictions when creating them.
 
 For the production Vercel connection, apply `db/migrations/009_dashboard_role.sql`, then set a unique password and enable login for `company_records_app` outside the repo. Configure Vercel with that role's pooler URI. Keep the owner connection separate for migrations and test fixture setup.
+
+### Rules v4 discovery, outreach and spend (`010_discovery_v4.sql`)
+
+Apply `db/migrations/010_discovery_v4.sql` (additive: new nullable job and contact columns, plus `scrape_runs` and `treg_spend`, server-only like the other tables; on `public` it also grants the dashboard role). The scraper on dot fills the new fields:
+
+- **Jobs:** discovery `source`, `apply_route`, `requisition_key`, open status with evidence and check time, fit status, experience status with the quoted JD line, skills matched/total, structured `verify_reasons`, the original hiring post (`lead_url`) and mirror links (`also_on`). Rows imported before v4 keep working: the UI falls back to the `[Verify …]` title tags.
+- **Contacts** (`referrals`): `kind` (referral, recruiter, hiring manager, post author), work email and its verification status, evidence, email subject, alumni/tenure and a follow-up date. Marking a contact sent sets the follow-up five business days later (IST); a reply clears it.
+- **Sources page** (`/sources`): daily target (15–25 verified fits), per-source scorecard with cost per verified fit, outreach funnel, Treg spend by account and workstream (missing charges are counted as unknown, never as $0) and recent runs.
+
+`worker/db.py` pins the schema with a transaction-local `set_config` at the start of every transaction instead of a session `SET`, because the Supabase transaction pooler can reuse a server session across clients.
 
 ## Tests
 ```bash

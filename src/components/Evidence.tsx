@@ -45,8 +45,8 @@ export function EvidenceChips({ job, className }: { job: JobRow; className?: str
 
 function Row({ icon: Icon, label, tone, children, testid }: { icon: typeof Radar; label: string; tone: string; children: React.ReactNode; testid?: string }) {
   return (
-    <div className="flex gap-3 py-2" data-testid={testid}>
-      <span className={cx("mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg", tone)}><Icon className="size-3.5" /></span>
+    <div className="min-w-0 flex gap-2 border-b border-slate-100 py-2" data-testid={testid}>
+      <span className={cx("mt-0.5 grid size-6 shrink-0 place-items-center rounded-md", tone)}><Icon className="size-3.5" /></span>
       <div className="min-w-0 text-sm"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>{children}</div>
     </div>
   );
@@ -58,7 +58,9 @@ export function MatchEvidenceCard({ job }: { job: JobRow }) {
   const o = job.open_status ? OPEN[job.open_status as keyof typeof OPEN] : null;
   const e = job.experience_status ? EXP[job.experience_status as keyof typeof EXP] : null;
   return (
-    <section className="rounded-xl ring-1 ring-slate-200 px-3.5 py-1.5 divide-y divide-slate-100" data-testid="match-evidence">
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white" data-testid="match-evidence">
+      <h3 className="border-b border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-900">Match evidence</h3>
+      <div className="grid gap-x-4 px-3.5 sm:grid-cols-2">
       {o && (
         <Row icon={o.icon} label="Still open?" tone={o.tone} testid="ev-open">
           <p className="font-medium">{job.open_status === "open" ? "Yes — checked" : job.open_status === "closed" ? "Closed" : "Not confirmed yet"}{job.open_checked_at ? ` ${ago(job.open_checked_at)}` : ""}</p>
@@ -88,6 +90,7 @@ export function MatchEvidenceCard({ job }: { job: JobRow }) {
           <a href={job.lead_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-indigo-700 hover:underline">Open the original post<ExternalLink className="size-3" /></a>
         </Row>
       )}
+      </div>
     </section>
   );
 }

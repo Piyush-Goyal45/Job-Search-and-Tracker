@@ -78,12 +78,12 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
               {job.archived ? <><ArchiveRestore className="size-3.5" />Restore</> : <><Archive className="size-3.5" />Archive</>}
             </Button>
           </div>
-          <nav className="mt-4 -mb-3 flex gap-1 overflow-x-auto scrollbar-thin" role="tablist">
+          <nav className="mt-4 -mb-3 flex gap-x-0.5 overflow-x-auto scrollbar-thin sm:flex-wrap sm:overflow-visible" role="tablist" aria-label="Job details">
             {TABS.map((t) => {
               const badge = t === "Outreach" ? job.referrals.length : t === "Emails" ? job.email_count : t === "Resume" ? job.resumes.length : 0;
               return (
                 <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-                  className={cx("whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium", tab === t ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-800")}>
+                  className={cx("shrink-0 whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium sm:px-2", tab === t ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-800")}>
                   {t}{badge > 0 && <span className="ml-1 rounded-full bg-slate-100 px-1.5 text-xs">{badge}</span>}
                 </button>
               );
@@ -274,7 +274,7 @@ function ContactCard({ job, r, onPatchReferral }: { job: JobRow; r: Contact; onP
   const subject = r.subject || `Application: ${job.title} at ${job.company}`;
   const mailto = r.email ? `mailto:${r.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(r.message ?? "")}` : null;
   return (
-    <div className={cx("rounded-xl border p-3", hiring ? "border-indigo-200 bg-indigo-50/30" : "border-slate-200")} data-testid={hiring ? "contact-card" : "referral-card"} data-kind={r.kind}>
+    <div className={cx("rounded-xl border p-3", hiring ? "border-slate-200 border-l-2 border-l-indigo-500 bg-white" : "border-slate-200 bg-white")} data-testid={hiring ? "contact-card" : "referral-card"} data-kind={r.kind}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -297,7 +297,7 @@ function ContactCard({ job, r, onPatchReferral }: { job: JobRow; r: Contact; onP
         </p>
       )}
       {r.message && (
-        <div className="mt-2 rounded-md bg-white p-2 ring-1 ring-slate-100">
+        <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
           {r.email && <p className="text-xs text-slate-500"><span className="font-semibold">Subject:</span> {subject}</p>}
           <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700" data-testid="contact-message">{r.message}</p>
         </div>
@@ -328,17 +328,21 @@ function OutreachTab({ job, onPatchReferral, reload }: { job: JobRow; onPatchRef
     setF({ name: "", title: "", linkedin_url: "", message: "", kind: "referral", email: "" }); setAdding(false); await reload(); toast("Contact added");
   }
   return (
-    <div className="space-y-5" data-testid="outreach-tab">
-      <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600" data-testid="outreach-rules">
-        Apply first, then email the hiring contact with your resume. Ask one referral at a time, one person per company per day, and follow up once after 4–5 business days. dot never sends anything for you.
+    <div className="space-y-4" data-testid="outreach-tab">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <h2 className="text-base font-semibold text-slate-900">Outreach</h2>
+        {!adding && <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-3.5" />Add contact</Button>}
+      </div>
+      <p className="text-xs text-slate-600" data-testid="outreach-rules">
+        Email the hiring contact after applying, ask one referral at a time, and follow up once after five business days.
       </p>
       <section className="space-y-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Hiring contact</h3>
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">Hiring contacts <span className="rounded-md bg-slate-100 px-1.5 text-xs font-medium tabular-nums text-slate-600">{hiring.length}</span></h3>
         {!hiring.length && <Empty icon={<Mail className="size-5" />}>No recruiter or hiring manager found yet. dot looks one up once the job is a verified fit.</Empty>}
         {hiring.map((r) => <ContactCard key={r.id} job={job} r={r} onPatchReferral={onPatchReferral} />)}
       </section>
       <section className="space-y-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Referrals</h3>
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">Referrals <span className="rounded-md bg-slate-100 px-1.5 text-xs font-medium tabular-nums text-slate-600">{referrals.length}</span></h3>
         {!referrals.length && !adding && <Empty icon={<Plus className="size-5" />}>No referral contacts yet. Ask dot to find people at {job.company}, or add one yourself.</Empty>}
         {referrals.map((r) => <ContactCard key={r.id} job={job} r={r} onPatchReferral={onPatchReferral} />)}
       </section>
@@ -355,7 +359,7 @@ function OutreachTab({ job, onPatchReferral, reload }: { job: JobRow; onPatchRef
           {err && <p className="text-sm text-rose-600">{err}</p>}
           <div className="flex gap-2 justify-end"><Button type="button" variant="ghost" size="sm" onClick={() => setAdding(false)}>Cancel</Button><Button type="submit" variant="primary" size="sm">Add contact</Button></div>
         </form>
-      ) : <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-3.5" />Add contact</Button>}
+      ) : null}
     </div>
   );
 }

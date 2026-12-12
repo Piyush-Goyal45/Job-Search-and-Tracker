@@ -41,6 +41,7 @@ test("V3 Outreach tab: recruiter email draft, mail link, mark sent sets a 5-busi
   await login(page);
   await row(page, "Postman").click();
   await page.getByRole("tab", { name: /Outreach/ }).click();
+  expect(await page.getByRole("tablist", { name: "Job details" }).evaluate((tabs) => tabs.scrollWidth <= tabs.clientWidth)).toBe(true);
   await expect(page.getByTestId("outreach-rules")).toContainText("one referral at a time");
   const card = page.getByTestId("contact-card");
   await expect(card).toHaveAttribute("data-kind", "recruiter");
@@ -155,4 +156,47 @@ test("V8 Sources and insights require sign-in", async ({ page }) => {
   expect([302, 307, 401]).toContain(res.status());
   await page.goto("/sources");
   await expect(page).toHaveURL(/\/login/);
+});
+
+test("V9 Sources supports search, verified filters and sorting on desktop and phone", async ({ page }) => {
+  await login(page);
+  await page.goto("/sources");
+  await hydrated(page);
+  const rows = page.getByTestId("scorecard-row");
+  await page.getByRole("button", { name: "Verified fits", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("ATS watchlist");
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Search sources" });
+  await search.fill("linkedin (treg)");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("LinkedIn (Treg)");
+  await search.fill("no matching source");
+  await expect(page.getByRole("status").filter({ hasText: "No sources match" })).toBeVisible();
+  await search.clear();
+  await page.getByLabel("Sort sources").selectOption("found");
+  await expect(rows.first()).toContainText("ATS watchlist");
+  await page.getByRole("button", { name: "Treg usage" }).click();
+  await expect(rows.filter({ hasText: "ATS watchlist" })).toHaveCount(0);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(search).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("V10 keyboard page switcher finds pages, restores focus and opens the selected route", async ({ page }) => {
+  await login(page);
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Switch page" });
+  const input = dialog.getByRole("textbox", { name: "Find a page" });
+  await expect(input).toBeFocused();
+  await input.fill("nonsense");
+  await expect(dialog.getByRole("status")).toHaveText("No pages match.");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Switch page" })).toBeFocused();
+  await page.getByRole("button", { name: "Switch page" }).click();
+  await input.fill("Source");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/sources$/);
+  await expect(dialog).toHaveCount(0);
 });

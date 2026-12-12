@@ -15,7 +15,8 @@ Built with **Next.js 15 · TypeScript · Tailwind CSS v4 · Supabase Postgres**,
 ## Environment variables
 | Name | Purpose |
 |---|---|
-| `DATABASE_URL` | Server-only Supabase **transaction pooler** URI (port 6543). Set it in Vercel as a secret. Use a separate test database for preview deployments. |
+| `DATABASE_URL` | Server-only Supabase **transaction pooler** URI (port 6543). Use the Production target in Vercel. |
+| `PREVIEW_DATABASE_URL` | Optional separate test database URI for Vercel Preview, with `DB_SCHEMA` set to a `test*` schema. Previews without both settings return HTTP 503. |
 | `APP_USERNAME` / `APP_PASSWORD` | Dashboard login |
 | `SESSION_SECRET` | Random string used to sign the session cookie |
 | `DB_SCHEMA` | Optional; defaults to `public` (tests use `test`) |

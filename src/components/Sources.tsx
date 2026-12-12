@@ -25,17 +25,17 @@ function Kpi({ label, value, sub, testid }: { label: string; value: React.ReactN
 }
 
 /** Rules v4 scorecard: are we finding 15–25 verified fits a day, which sources earn them, what outreach went out, what Treg cost. */
-export function SourcesPage({ data, slackThread }: { data: Insights; slackThread?: string }) {
+export function SourcesPage({ data, slackThread, coverage = SOURCE_COVERAGE }: { data: Insights; slackThread?: string; coverage?: Record<string, string> }) {
   const { target, sources, outreach, spend, runs } = data;
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "verified" | "treg">("all");
   const [sort, setSort] = useState<"verified" | "found" | "name">("verified");
-  const configured: SourceRow[] = Object.keys(SOURCE_COVERAGE).filter((source) => !sources.some((row) => row.source === source))
+  const configured: SourceRow[] = Object.keys(coverage).filter((source) => !sources.some((row) => row.source === source))
     .map((source) => ({ source, found: 0, added: 0, verified: 0, ready: 0, applied: 0, responses: 0, cost_usd: null, unknown_charges: 0, cost_per_verified: null }));
   const visible = [...sources, ...configured].filter((source) =>
-    `${source.source} ${SOURCE_COVERAGE[source.source] || ""}`.toLowerCase().includes(query.trim().toLowerCase()) &&
+    `${source.source} ${coverage[source.source] || ""}`.toLowerCase().includes(query.trim().toLowerCase()) &&
     (filter === "all" || (filter === "verified" ? source.verified > 0 : source.cost_usd !== null || source.unknown_charges > 0))
   ).sort((a, b) => {
     if (sort === "name") return a.source.localeCompare(b.source);
@@ -123,7 +123,7 @@ export function SourcesPage({ data, slackThread }: { data: Insights; slackThread
             {visible.map((s) => <li key={s.source} className="px-3 py-2">
               <details>
                 <summary className="cursor-pointer text-sm font-semibold">{s.source}
-                  {SOURCE_COVERAGE[s.source] && <span className="block pl-4 text-xs font-normal text-slate-500">{SOURCE_COVERAGE[s.source]}</span>}
+                  {coverage[s.source] && <span className="block pl-4 text-xs font-normal text-slate-500">{coverage[s.source]}</span>}
                   {!s.recorded && <span className="block pl-4 text-xs font-normal text-slate-500">No recorded activity</span>}
                 </summary>
                 <dl className="mt-2 grid grid-cols-2 gap-2 pl-4 text-xs">
@@ -145,7 +145,7 @@ export function SourcesPage({ data, slackThread }: { data: Insights; slackThread
                   <tr key={s.source} data-testid="scorecard-row" data-source={s.source} className="hover:bg-slate-50">
                     <th scope="row" className="py-2 pl-3 pr-2 text-left font-medium">
                       {s.source}
-                      {SOURCE_COVERAGE[s.source] && <span className="block text-xs font-normal text-slate-500">{SOURCE_COVERAGE[s.source]}</span>}
+                      {coverage[s.source] && <span className="block text-xs font-normal text-slate-500">{coverage[s.source]}</span>}
                       {!s.recorded && <span className="block text-xs font-normal text-slate-500">No recorded activity</span>}
                     </th>
                     <td className="px-2 text-right tabular-nums text-slate-600">{s.had_run ? s.found : "—"}</td>

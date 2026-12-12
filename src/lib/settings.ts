@@ -2,6 +2,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { sql } from "./db";
 import { EMPTY_APPLICATION_PROFILE, type ApplicationProfile } from "./application-profile";
+import { mergeScraper, type ScraperHealth, type ScraperSettings } from "./scraper-settings";
 
 export const API_PROVIDERS = ["gemini", "anthropic", "openai", "opencode"] as const;
 export const DOT_PROVIDERS = ["dot-claude", "dot-codex", "dot-antigravity"] as const;
@@ -80,6 +81,9 @@ export async function saveProfile(p: Partial<Profile>) {
   const clean = Object.fromEntries(Object.entries(p).filter(([k]) => k in EMPTY_PROFILE));
   await setSetting("profile", { ...(await getProfile()), ...clean });
 }
+export async function getScraper(all?: Record<string, unknown>): Promise<ScraperSettings> { return mergeScraper(await getSetting("scraper", all)); }
+export async function saveScraper(s: ScraperSettings) { await setSetting("scraper", mergeScraper(s)); }
+export async function getScraperHealth(all?: Record<string, unknown>): Promise<ScraperHealth | null> { return (await getSetting<ScraperHealth>("scraper_health", all)) ?? null; }
 export async function getAI(all?: Record<string, unknown>): Promise<AIChoice> { return { ...DEFAULT_AI, ...((await getSetting<Partial<AIChoice>>("ai", all)) ?? {}) }; }
 export async function saveAI(a: AIChoice) { await setSetting("ai", a); }
 

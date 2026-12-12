@@ -340,7 +340,10 @@
       case "notice": return numericField ? String(noticeDays(p)) : p.notice_period;
       case "start_date": return f?.kind === "date" ? addDays(noticeDays(p)) : p.earliest_joining;
       case "current_ctc": return /lpa|lakh|\blacs?\b/.test(label) ? String(lpa(p.current_ctc)) : numericField ? String(inr(p.current_ctc)) : `₹${Number(inr(p.current_ctc)).toLocaleString("en-IN")} per annum (${lpa(p.current_ctc)} LPA)`;
-      case "expected_ctc": return /lpa|lakh|\blacs?\b/.test(label) ? String(lpa(p.expected_ctc)) : numericField ? String(inr(p.expected_ctc)) : `₹${Number(inr(p.expected_ctc)).toLocaleString("en-IN")} per annum (${lpa(p.expected_ctc)} LPA)`;
+      case "expected_ctc":
+        // A foreign-currency or hourly pay field (remote roles abroad): your remote expectation, never rupees. Empty → left for you.
+        if (/\busd\b|\$|\beur\b|€|\bgbp\b|£|per hour|hourly|\/\s*h(ou)?r\b/i.test(String(f?.label || ""))) return p.remote_expected_salary ? (numericField ? String(num(p.remote_expected_salary) ?? "") || undefined : p.remote_expected_salary) : undefined;
+        return /lpa|lakh|\blacs?\b/.test(label) ? String(lpa(p.expected_ctc)) : numericField ? String(inr(p.expected_ctc)) : `₹${Number(inr(p.expected_ctc)).toLocaleString("en-IN")} per annum (${lpa(p.expected_ctc)} LPA)`;
       case "total_exp": { const y = expYears(p); return numericField || f?.kind === "number" ? String(/month/.test(label) ? Math.round(y * 12) : y) : `${y} years`; }
       case "current_company": return p.current_company;
       case "current_title": return p.current_title;
@@ -1050,5 +1053,60 @@
     } catch { return ""; }
   }
 
-  globalThis.DotCore = { norm, clean, dedupe, platform, formRoot, labelFor, scan, classify, valueFor, matchOption, phoneParts, plan, apply, questionsFor, questionFor, canAsk, questionText, capture, setFile, peekOptions, sleep, visible, textOf };
+  // ---------------- reading the job posting on the page (for "Save this job") ----------------
+  // 1) schema.org JobPosting data that most job sites embed for Google (exact, free, no AI);
+  // 2) otherwise the page's heading and the main description block. You review the result before saving.
+  const squash = (s) => String(s ?? "").replace(/ /g, " ").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  function htmlToText(html, doc = document) {
+    const box = doc.createElement("div");
+    box.innerHTML = String(html ?? "").replace(/<(br|\/p|\/li|\/h\d|\/div)\s*\/?>/gi, "$&\n").replace(/<li[^>]*>/gi, "$&• ");
+    return squash(box.textContent);
+  }
+  function jobPostings(doc) {
+    const out = [];
+    const walk = (v) => {
+      if (!v || typeof v !== "object") return;
+      if (Array.isArray(v)) { v.forEach(walk); return; }
+      const t = v["@type"]; if (t === "JobPosting" || (Array.isArray(t) && t.includes("JobPosting"))) out.push(v);
+      if (v["@graph"]) walk(v["@graph"]);
+    };
+    for (const s of doc.querySelectorAll('script[type="application/ld+json"]')) { try { walk(JSON.parse(s.textContent)); } catch { /* not JSON */ } }
+    return out;
+  }
+  function placeOf(jp) {
+    const locs = [].concat(jp.jobLocation || []).map((l) => l?.address || l).map((a) => typeof a === "string" ? a : [a?.addressLocality, a?.addressRegion, a?.addressCountry?.name || a?.addressCountry].filter(Boolean).join(", "));
+    const remote = /telecommute/i.test(String(jp.jobLocationType || "")) || /remote/i.test(locs.join(" "));
+    const applicant = [].concat(jp.applicantLocationRequirements || []).map((r) => r?.name || r).filter((x) => typeof x === "string");
+    return { location: [...new Set(locs.filter(Boolean))].join(" / ") || (remote ? "Remote" : ""), remote, applicant };
+  }
+  function salaryOf(jp) {
+    const b = jp.baseSalary; if (!b) return "";
+    const v = b.value || {}; const cur = b.currency || v.currency || "";
+    const num = (n) => Number(n).toLocaleString("en-IN");
+    const amt = v.minValue && v.maxValue ? `${num(v.minValue)} – ${num(v.maxValue)}` : v.value ? num(v.value) : v.minValue ? `from ${num(v.minValue)}` : "";
+    return amt ? squash(`${cur} ${amt}${v.unitText ? ` per ${String(v.unitText).toLowerCase()}` : ""}`) : "";
+  }
+  const DESC_SELECTORS = [".jobs-description__content", ".jobs-box__html-content", ".show-more-less-html__markup", "[class*='job-desc']", "[class*='jobDesc']", "[class*='job_description']",
+    "[class*='JobDescription']", "[class*='description__text']", "#jobDescriptionText", ".job-description", "[data-testid*='description']", "[class*='posting-page'] .section-wrapper", "article", "main"];
+  function readJob(doc = document, loc = location) {
+    const jp = jobPostings(doc)[0];
+    const meta = (n) => doc.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.content?.trim() || "";
+    if (jp) {
+      const org = jp.hiringOrganization; const place = placeOf(jp);
+      return { found: "structured", url: loc.href, platform: platform(loc),
+        title: squash(jp.title), company: squash(typeof org === "string" ? org : org?.name), location: place.location, remote: place.remote,
+        applicant_locations: place.applicant, salary: salaryOf(jp), employment_type: [].concat(jp.employmentType || []).join(", "),
+        posted: String(jp.datePosted || "").slice(0, 10), jd_text: htmlToText(jp.description, doc).slice(0, 60000) };
+    }
+    const h1 = squash(doc.querySelector("h1")?.textContent);
+    const title = h1 || squash(meta("og:title")) || squash(doc.title);
+    let jd = "";
+    for (const sel of DESC_SELECTORS) { const el = doc.querySelector(sel); const t = squash(el?.innerText ?? el?.textContent); if (t.length > 300) { jd = t; break; } }
+    const company = squash(doc.querySelector(".job-details-jobs-unified-top-card__company-name, .topcard__org-name-link, [class*='comp-name'], [class*='companyName'], [data-company-name]")?.textContent)
+      || squash(meta("og:site_name"));
+    return { found: "page", url: loc.href, platform: platform(loc), title: title.slice(0, 300), company: company.slice(0, 200), location: "",
+      remote: /\bremote\b/i.test(title + " " + jd.slice(0, 2000)), applicant_locations: [], salary: "", employment_type: "", posted: "", jd_text: jd.slice(0, 60000) };
+  }
+
+  globalThis.DotCore = { norm, clean, dedupe, platform, formRoot, labelFor, scan, classify, valueFor, matchOption, phoneParts, plan, apply, questionsFor, questionFor, canAsk, questionText, capture, setFile, peekOptions, sleep, visible, textOf, readJob };
 })();

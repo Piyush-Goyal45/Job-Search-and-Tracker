@@ -42,25 +42,32 @@ export function Shell({ children, onAdd, slackThread, fullHeight = false }: { ch
     { href: "/sources", label: "Sources", icon: BarChart3 },
     { href: "/settings", label: "Settings", icon: Settings },
   ];
+  const current = nav.find((item) => path === item.href);
+  const wordmark = <Link href="/" className="flex shrink-0 items-center gap-2.5 font-semibold">
+    <span className="workspace-mark grid size-8 place-items-center rounded-lg"><Briefcase className="size-4" /></span>
+    <span>Company Records</span>
+  </Link>;
+  function navigation(vertical: boolean) {
+    return <nav aria-label="Main navigation" className={vertical ? "flex flex-col gap-1" : "grid grid-cols-5 gap-1 px-3 pb-2"}>
+      {nav.map((item) => <Link key={item.href} href={item.href}
+        onClick={item.href === "/inbox" ? () => { triggerGmailSync({ reason: "inbox", force: true }); } : undefined}
+        aria-current={path === item.href ? "page" : undefined}
+        className={cx("workspace-nav flex items-center rounded-lg", vertical ? "gap-2.5 px-3 py-2 text-sm" : "justify-center gap-1 px-1 py-2 text-xs")}>
+        <item.icon className="size-4 shrink-0" /><span>{item.label}</span>
+      </Link>)}
+    </nav>;
+  }
   return (
-    <div className={fullHeight ? "flex h-dvh flex-col overflow-hidden" : "min-h-screen"} data-hydrated={ready ? "1" : undefined}>
-      <header className="sticky top-0 z-30 shrink-0 bg-white/85 backdrop-blur border-b border-slate-200">
-        <div className="mx-auto max-w-[1440px] px-3 sm:px-6 h-14 flex items-center gap-1.5 sm:gap-3">
-          <Link href="/" className="flex shrink-0 items-center gap-2 sm:mr-4">
-            <span className="size-8 rounded-lg bg-indigo-600 grid place-items-center text-white"><Briefcase className="size-4" /></span>
-            <span className="font-semibold hidden sm:inline">Company Records</span>
-          </Link>
-          <nav className="flex min-w-0 items-center gap-0.5 sm:gap-1">
-            {nav.map((n) => (
-              <Link key={n.href} href={n.href}
-                onClick={n.href === "/inbox" ? () => { triggerGmailSync({ reason: "inbox", force: true }); } : undefined}
-                aria-label={n.label} title={n.label}
-                className={cx("inline-flex items-center gap-1.5 rounded-lg px-2 sm:px-3 py-1.5 text-sm font-medium",
-                  path === n.href ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100")}>
-                <n.icon className="size-4" /><span className="hidden lg:inline">{n.label}</span>
-              </Link>
-            ))}
-          </nav>
+    <div className={cx("workspace-shell lg:grid lg:grid-cols-[12.75rem_minmax(0,1fr)]", fullHeight ? "h-dvh overflow-hidden" : "min-h-screen")} data-hydrated={ready ? "1" : undefined}>
+      <aside className="workspace-sidebar sticky top-0 hidden h-dvh flex-col gap-5 border-r p-3 lg:flex" aria-label="Workspace sidebar">
+        <div className="px-2 pt-2">{wordmark}</div>
+        {navigation(true)}
+      </aside>
+      <div className={cx("flex min-w-0 flex-col", fullHeight && "h-full min-h-0 overflow-hidden")}>
+      <header className="workspace-header sticky top-0 z-30 shrink-0 border-b">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-1.5 px-3 sm:gap-3 sm:px-6">
+          <div className="lg:hidden">{wordmark}</div>
+          <span className="hidden text-sm font-semibold lg:inline">{current?.label}</span>
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
             <PageSwitcher pages={nav} />
             <ThemeToggle />
@@ -69,15 +76,17 @@ export function Shell({ children, onAdd, slackThread, fullHeight = false }: { ch
             <a href="/api/export" className="hidden sm:inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100" title="Download everything (CSV + resume PDFs)">
               <Download className="size-4" />Export
             </a>
-            <Button variant="primary" onClick={onAdd} data-testid="add-job-btn"><Plus className="size-4" /><span className="hidden sm:inline">Add job</span></Button>
+            <Button variant="primary" className="workspace-primary" onClick={onAdd} data-testid="add-job-btn"><Plus className="size-4" /><span className="hidden sm:inline">Add job</span></Button>
             <button onClick={logout} aria-label="Sign out" title="Sign out" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><LogOut className="size-4" /></button>
           </div>
         </div>
+        <div className="lg:hidden">{navigation(false)}</div>
       </header>
       {guide && <Modal title="Stage guide" onClose={() => setGuide(false)}><dl className="space-y-2">
         {STAGES.map((s) => <div key={s.key} className="grid gap-1 rounded-lg bg-slate-50 px-3 py-2 sm:grid-cols-[9rem_1fr]"><dt className="font-semibold text-sm">{s.label}</dt><dd className="text-sm text-slate-600">{descriptions[s.key]}</dd></div>)}
       </dl></Modal>}
       <main className={fullHeight ? "mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col overflow-hidden px-3 sm:px-6 pt-3 pb-2" : "mx-auto max-w-[1440px] px-4 sm:px-6 py-4 sm:py-6"}>{children}</main>
+      </div>
     </div>
   );
 }

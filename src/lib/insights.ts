@@ -2,7 +2,7 @@ import { sql } from "./db";
 
 /** Rules v4 §5–6: daily target, per-source scorecard, outreach funnel and Treg spend. All read-only. */
 export type SourceRow = {
-  source: string; found: number; added: number; verified: number; ready: number; applied: number; responses: number;
+  source: string; recorded?: boolean; had_run?: boolean; found: number; added: number; verified: number; ready: number; applied: number; responses: number;
   cost_usd: number | null; unknown_charges: number; cost_per_verified: number | null;
 };
 export type Insights = {
@@ -35,7 +35,8 @@ export async function getInsights(): Promise<Insights> {
           count(*) filter (where stage in ('screening', 'interview', 'offer'))::int as responses
         from jobs where source is not null and created_at > now() - interval '30 days' group by source`,
     sql`select key as source, sum(coalesce((value->>'found')::int, 0))::int as found
-        from scrape_runs, jsonb_each(sources) where coalesce(finished_at, started_at) > now() - interval '30 days' group by key`,
+        from scrape_runs, jsonb_each(sources) where coalesce(finished_at, started_at) > now() - interval '30 days'
+          and value ? 'found' group by key`,
     sql`select source, sum(charge_usd)::float8 as usd, count(*) filter (where charge_usd is null)::int as unknown
         from treg_spend where source is not null and at > now() - interval '30 days' group by source`,
   ]);
@@ -69,11 +70,11 @@ export async function getInsights(): Promise<Insights> {
     if (!bySource.has(s)) bySource.set(s, { source: s, found: 0, added: 0, verified: 0, ready: 0, applied: 0, responses: 0, cost_usd: null, unknown_charges: 0, cost_per_verified: null });
     return bySource.get(s)!;
   };
-  for (const r of found) get(String(r.source)).found = num(r.found);
+  for (const r of found) Object.assign(get(String(r.source)), { found: num(r.found), had_run: true });
   for (const r of sourceJobs) Object.assign(get(String(r.source)), { added: num(r.added), verified: num(r.verified), ready: num(r.ready), applied: num(r.applied), responses: num(r.responses) });
   for (const r of cost) Object.assign(get(String(r.source)), { cost_usd: r.usd === null ? null : num(r.usd), unknown_charges: num(r.unknown) });
   const sources = [...bySource.values()].map((s) => ({
-    ...s,
+    ...s, recorded: true,
     cost_per_verified: !s.unknown_charges && s.cost_usd !== null && s.verified > 0 ? s.cost_usd / s.verified : null,
   })).sort((a, b) => b.verified - a.verified || b.added - a.added || b.found - a.found);
   const o = outreach[0] ?? {};

@@ -55,21 +55,21 @@ export function Drawer({ job, onClose, onPatch, onPatchReferral, reload }: {
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={`${job.company} details`}>
       <div className="absolute inset-0 bg-slate-900/30" onClick={onClose} />
-      <aside className="animate-slide-in absolute right-0 top-0 h-full w-full max-w-2xl bg-white shadow-2xl flex flex-col" data-testid="drawer">
-        <div className="px-6 pt-5 pb-3 border-b border-slate-200">
+      <aside className="workspace-detail animate-slide-in absolute inset-y-0 right-0 flex w-full max-w-3xl flex-col bg-white shadow-2xl sm:inset-y-3 sm:right-3 sm:rounded-2xl sm:border sm:border-slate-200" data-testid="drawer">
+        <div className="workspace-detail-header shrink-0 rounded-t-[inherit] border-b border-slate-200 px-4 pt-5 pb-3 sm:px-6">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg font-semibold truncate">{job.company}</h2>
+                <span className="text-sm font-semibold text-slate-600">{job.company}</span>
                 <PlatformBadge platform={job.platform} /><MatchPill pct={job.match_pct} />
                 {job.archived && <span className="rounded bg-zinc-100 px-1.5 text-xs text-zinc-600">Archived</span>}
               </div>
-              <p className="text-slate-600">{job.title}</p>
+              <h2 className="mt-1 break-words text-xl font-semibold tracking-tight sm:text-2xl">{job.title}</h2>
             </div>
             <button onClick={onClose} aria-label="Close" className="rounded-lg p-2 hover:bg-slate-100" data-testid="drawer-close"><X className="size-5" /></button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <a href={job.apply_url || job.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">Apply<ArrowUpRight className="size-4" /></a>
+            <a href={job.apply_url || job.url} target="_blank" rel="noreferrer" className="workspace-primary inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">Apply<ArrowUpRight className="size-4" /></a>
             <select aria-label="Stage" value={job.stage} onChange={(e) => patch({ stage: e.target.value }, "Stage updated")} className={cx(stageSelectCls(job.stage), "text-sm py-1.5")}>
               {STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
             </select>

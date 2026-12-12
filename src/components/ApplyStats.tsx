@@ -18,6 +18,7 @@ const OUTCOMES = [
 /** Applications summary on Home: what you applied to, when, where, and what came back. Derived from each job's applied date. */
 export function ApplyStats({ jobs }: { jobs: JobRow[] }) {
   const [open, setOpen] = useState(true);
+  const [allPlatforms, setAllPlatforms] = useState(false);
   useEffect(() => { const saved = localStorage.getItem("applyStatsOpen"); setOpen(saved ? saved === "1" : window.innerWidth >= 640); }, []);
   const toggle = () => { setOpen(!open); localStorage.setItem("applyStatsOpen", open ? "0" : "1"); };
   const s = useMemo(() => {
@@ -28,7 +29,7 @@ export function ApplyStats({ jobs }: { jobs: JobRow[] }) {
     const perDay = span.map((d) => ({ d, n: days.filter((x) => x === d).length }));
     const week = days.filter((d) => d > shift(today, -7)).length;
     const lastWeek = days.filter((d) => d > shift(today, -14) && d <= shift(today, -7)).length;
-    const byPlatform = Object.entries(applied.reduce<Record<string, number>>((a, j) => { a[j.platform] = (a[j.platform] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]);
+    const byPlatform = Object.entries(applied.reduce<Record<string, number>>((a, j) => { a[j.platform] = (a[j.platform] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     const outcome = OUTCOMES.map((o) => ({ ...o, n: applied.filter((j) => j.stage === o.key).length }));
     const heard = applied.filter((j) => ["screening", "interview", "offer", "rejected"].includes(j.stage)).length;
     const contacted = jobs.reduce((a, j) => a + j.referrals.filter((r) => r.status !== "to_contact").length, 0);
@@ -79,12 +80,16 @@ export function ApplyStats({ jobs }: { jobs: JobRow[] }) {
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Where you applied</p>
           <ul className="space-y-1.5 text-sm" data-testid="applied-by-platform">
             {s.byPlatform.length === 0 && <li className="text-slate-400">No applications yet</li>}
-            {s.byPlatform.slice(0, 6).map(([p, n]) => <li key={p} className="grid grid-cols-[6.5rem_1fr_3.5rem] items-center gap-2">
+            {(allPlatforms ? s.byPlatform : s.byPlatform.slice(0, 6)).map(([p, n]) => <li key={p} className="grid grid-cols-[6.5rem_1fr_3.5rem] items-center gap-2">
               <span className="truncate text-slate-700">{p}</span>
               <span className="h-2.5 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-sky-500" style={{ width: `${(n / s.total) * 100}%` }} /></span>
               <span className="text-right text-xs tabular-nums text-slate-600">{n} · {Math.round((n / s.total) * 100)}%</span>
             </li>)}
           </ul>
+          {s.byPlatform.length > 6 && <button type="button" onClick={() => setAllPlatforms(!allPlatforms)}
+            aria-expanded={allPlatforms} className="mt-2 rounded py-1 text-xs font-semibold text-indigo-700">
+            {allPlatforms ? "Show fewer platforms" : `Show all ${s.byPlatform.length} platforms`}
+          </button>}
         </div>
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">What happened next</p>

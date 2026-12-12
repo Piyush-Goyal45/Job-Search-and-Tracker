@@ -29,7 +29,7 @@ export async function judge(email, engines = { agy: runAntigravity, gemini }) {
   const task = buildTask(email);
   const links = extractLinks(email.body_html || "", email.body_text || "");
   try {
-    return { ...parseVerdict(await engines.agy({ system: SYSTEM, task, reasoning: "low" }, 90_000), links), by: "antigravity" };
+    return { ...parseVerdict(await engines.agy({ system: SYSTEM, task, reasoning: "low" }, 30_000), links), by: "antigravity" };
   } catch {
     return { ...parseVerdict(await engines.gemini(task), links), by: "gemini" };
   }
@@ -39,29 +39,45 @@ async function main() {
   const schema = process.env.TRIAGE_SCHEMA;
   if (!schema || !/^(public|test[a-z0-9_]*)$/.test(schema)) throw new Error("Set TRIAGE_SCHEMA explicitly");
   if (!process.env.DATABASE_URL) throw new Error("Missing DATABASE_URL");
-  const db = postgres(process.env.DATABASE_URL, { max: 1, prepare: false, connect_timeout: 10, connection: { search_path: schema } });
+  const url = new URL(process.env.DATABASE_URL);
+  // A dedicated Supavisor session suits this long-lived polling worker.
+  if (url.hostname.endsWith(".pooler.supabase.com") && url.port === "6543") url.port = "5432";
+  const db = postgres(url.href, { max: 1, prepare: false, connect_timeout: 10, idle_timeout: 12,
+    connection: { search_path: `${schema},pg_catalog`, application_name: "company-records-email-triage" } });
   const tries = new Map();
-  let stopping = false, lastError = 0;
+  let active = false;
+  let stopping = false, lastError = 0, lastHeartbeat = Date.now();
   function reportDatabaseError(error) {
     if (Date.now() - lastError < 30_000) return;
     const code = typeof error?.code === "string" && /^[A-Z0-9_]+$/.test(error.code) ? ` (${error.code})` : "";
     console.error(`email triage: database unavailable${code}; retrying`);
     lastError = Date.now();
   }
-  const heartbeat = () => db`insert into meta(key) values ('email_triage_heartbeat')
-    on conflict (key) do update set updated_at=now()`.catch(reportDatabaseError);
+  const heartbeat = () => db`insert into meta(key,value) values ('email_triage_heartbeat', ${active ? 'reviewing' : 'idle'})
+    on conflict (key) do update set value=excluded.value, updated_at=now()`.then(() => { lastHeartbeat = Date.now(); }).catch(reportDatabaseError);
   for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => { stopping = true; });
   const once = process.argv.includes("--once");
+  const watchdog = setInterval(() => {
+    if (Date.now() - lastHeartbeat < 90_000) return;
+    console.error("email triage: heartbeat stalled; supervisor will restart the worker");
+    process.exit(1);
+  }, 10_000).unref();
   await heartbeat();
-  const heartbeatTimer = setInterval(heartbeat, 20_000);
+  let pinging = false;
+  const heartbeatTimer = setInterval(async () => {
+    if (pinging) return;
+    pinging = true;
+    try { await heartbeat(); } finally { pinging = false; }
+  }, 20_000);
   while (!stopping) {
     try {
-      const skip = [...tries.entries()].filter(([, n]) => n >= MAX_TRIES).map(([id]) => id);
       const [e] = await db`select e.*, c.name as company, j.title as job_title from emails e
         left join jobs j on j.id=e.job_id left join companies c on c.id=j.company_id
-        where e.triage_state='pending' and e.body_text is not null and not (e.id = any(${skip}::uuid[]))
-        order by e.received_at desc nulls last limit 1`;
+        where e.triage_state='pending' and e.body_text is not null and (j.id is null or not j.archived)
+        order by e.created_at, e.id limit 1`;
       if (!e) { if (once) break; await wait(5_000); continue; }
+      active = true;
+      await heartbeat();
       let v;
       try { v = await judge(e); }
       catch {
@@ -72,6 +88,9 @@ async function main() {
           console.warn(`email triage: message ${e.id.slice(0, 8)} needs manual review after ${n} attempts`);
         }
         await wait(3_000); continue;
+      } finally {
+        active = false;
+        await heartbeat();
       }
       await db.begin(async (tx) => {
         const [row] = await tx`update emails set category=${v.category}, summary=${v.summary || null}, due_text=${v.due}, action_link=${v.link},
@@ -98,6 +117,7 @@ async function main() {
     }
   }
   clearInterval(heartbeatTimer);
+  clearInterval(watchdog);
   await db.end();
 }
 

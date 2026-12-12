@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Briefcase, CircleHelp, Download, Inbox, MessageCircle, KanbanSquare, LayoutDashboard, LogOut, Plus, Settings } from "lucide-react";
+import { BarChart3, Briefcase, CircleHelp, Download, Inbox, MessageCircle, KanbanSquare, LayoutDashboard, LogOut, Plus, Settings } from "lucide-react";
 import { STAGES } from "@/lib/stages";
 import { triggerGmailSync, triggerInitialReloadSync } from "@/lib/gmail-sync-client";
 import { Modal } from "./Modal";
@@ -13,9 +13,9 @@ export function Shell({ children, onAdd, slackThread, fullHeight = false }: { ch
   const [guide, setGuide] = useState(false);
   const descriptions: Record<string, string> = {
     saved: "Keep for later or review fit. This is outside the apply queue.",
-    verify: "Needs a quick check before applying — for example, confirming it’s still open, checking the tech stack, or reading the full JD.",
+    verify: "A promising lead with one named check left — for example confirming it’s still open, the experience asked, the tech stack, or the role behind a hiring post.",
     tailoring: "A role-specific resume is being prepared or reviewed.",
-    ready: "The resume is ready. Apply on the listing, then mark it Applied.",
+    ready: "Verified open and a fit for your stack and experience, with the resume ready. Apply, mark it Applied, then email the hiring contact.",
     blocked: "You tried to apply but couldn’t submit. Add a reason and a retry date if useful.",
     applied: "You submitted an application and are waiting for a response.",
     screening: "An assessment, recruiter screen, or initial review is in progress.",
@@ -38,6 +38,7 @@ export function Shell({ children, onAdd, slackThread, fullHeight = false }: { ch
     { href: "/", label: "Home", icon: LayoutDashboard },
     { href: "/board", label: "Board", icon: KanbanSquare },
     { href: "/inbox", label: "Inbox", icon: Inbox },
+    { href: "/sources", label: "Sources", icon: BarChart3 },
     { href: "/settings", label: "Settings", icon: Settings },
   ];
   return (

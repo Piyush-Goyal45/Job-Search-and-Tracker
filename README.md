@@ -36,6 +36,16 @@ Apply `db/migrations/008_server_only_access.sql` after the earlier migrations wi
 
 For the production Vercel connection, apply `db/migrations/009_dashboard_role.sql`, then set a unique password and enable login for `company_records_app` outside the repo. Configure Vercel with that role's pooler URI. Keep the owner connection separate for migrations and test fixture setup.
 
+### Rules v4 discovery, outreach and spend (`010_discovery_v4.sql`)
+
+Apply `db/migrations/010_discovery_v4.sql` (additive: new nullable job and contact columns, plus `scrape_runs` and `treg_spend`, server-only like the other tables; on `public` it also grants the dashboard role). The scraper on dot fills the new fields:
+
+- **Jobs:** discovery `source`, `apply_route`, `requisition_key`, open status with evidence and check time, fit status, experience status with the quoted JD line, skills matched/total, structured `verify_reasons`, the original hiring post (`lead_url`) and mirror links (`also_on`). Rows imported before v4 keep working: the UI falls back to the `[Verify …]` title tags.
+- **Contacts** (`referrals`): `kind` (referral, recruiter, hiring manager, post author), work email and its verification status, evidence, email subject, alumni/tenure and a follow-up date. Marking a contact sent sets the follow-up five business days later (IST); a reply clears it.
+- **Sources page** (`/sources`): daily target (15–25 verified fits), per-source scorecard with cost per verified fit, outreach funnel, Treg spend by account and workstream (missing charges are counted as unknown, never as $0) and recent runs.
+
+`worker/db.py` pins the schema with a transaction-local `set_config` at the start of every transaction instead of a session `SET`, because the Supabase transaction pooler can reuse a server session across clients.
+
 ## Tests
 ```bash
 npm run build

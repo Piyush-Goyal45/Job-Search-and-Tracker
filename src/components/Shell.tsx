@@ -85,7 +85,7 @@ export function Shell({ children, onAdd, slackThread, fullHeight = false }: { ch
       {guide && <Modal title="Stage guide" onClose={() => setGuide(false)}><dl className="space-y-2">
         {STAGES.map((s) => <div key={s.key} className="grid gap-1 rounded-lg bg-slate-50 px-3 py-2 sm:grid-cols-[9rem_1fr]"><dt className="font-semibold text-sm">{s.label}</dt><dd className="text-sm text-slate-600">{descriptions[s.key]}</dd></div>)}
       </dl></Modal>}
-      <main className={fullHeight ? "mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col overflow-hidden px-3 sm:px-6 pt-3 pb-2" : "mx-auto max-w-[1440px] px-4 sm:px-6 py-4 sm:py-6"}>{children}</main>
+      <main className={fullHeight ? "mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col overflow-hidden px-3 sm:px-6 pt-3 pb-2" : "mx-auto w-full min-w-0 max-w-[1440px] px-4 sm:px-6 py-4 sm:py-6"}>{children}</main>
       </div>
     </div>
   );

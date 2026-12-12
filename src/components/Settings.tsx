@@ -5,11 +5,13 @@ import { Shell } from "./Shell";
 import { ProfileDetails } from "./ProfileDetails";
 import { EMPTY_PROFILE_PLACEHOLDER, type ProfileShape } from "./ProfileDetails";
 import { Button, copyText, cx, inputCls, useToast } from "./ui";
+import { ScraperSettingsSection } from "./ScraperSettings";
+import type { ScraperHealth, ScraperSettings } from "@/lib/scraper-settings";
 
 type Profile = ProfileShape;
 type Keys = Record<string, { set: boolean; last4: string | null; from: string | null }>;
 type Data = { profile: Profile; ai: { provider: string; model: string; reasoning: string }; keys: Keys; tokens: { id: string; name: string; last4: string; created_at: string }[];
-  providers: { id: string; label: string }[]; reasoning: string[] };
+  providers: { id: string; label: string }[]; reasoning: string[]; scraper: ScraperSettings; scraperHealth: ScraperHealth | null };
 
 const GROUPS: { title: string; fields: [string, string, ("area" | "check")?][] }[] = [
   { title: "Contact", fields: [["full_name", "Full name"], ["email", "Email"], ["phone", "Phone"], ["city", "Current city"], ["linkedin", "LinkedIn URL"], ["github", "GitHub URL"], ["portfolio", "Portfolio / website"], ["resume_link", "Original resume link (Google Drive)"]] },
@@ -130,7 +132,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
   return <Shell onAdd={() => { window.location.href = "/"; }} slackThread={slackThread}>
     <div className="mx-auto max-w-4xl space-y-6 pb-24">
       <div><h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-sm text-slate-500">What the Apply Assistant knows about you, and which AI writes your answers.</p></div>
+        <p className="text-sm text-slate-500">What the Apply Assistant knows about you, which AI writes your answers, and how dot scrapes jobs.</p></div>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5" data-testid="ai-settings">
         <h2 className="flex items-center gap-2 font-semibold"><Sparkles className="size-4 text-indigo-600" />AI for written answers</h2>
@@ -189,6 +191,8 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
           <textarea data-testid="p-resume_facts" className={cx(inputCls, "min-h-64 font-mono text-xs")} value={String(profile.resume_facts ?? "")} onChange={(e) => setProfile({ ...profile, resume_facts: e.target.value })} />
         </div>
       </section>
+
+      <ScraperSettingsSection key={JSON.stringify(d.scraper)} saved={d.scraper} health={d.scraperHealth} busy={busy !== ""} onSave={(scraper) => save({ scraper }, "Scraping choices saved")} />
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5" data-testid="token-settings">
         <h2 className="font-semibold">Chrome extension</h2>

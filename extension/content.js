@@ -100,6 +100,8 @@
       }
       S.items = S.items.filter((i) => i.ui);
       report();
+      // 1b) fields you had to type yourself on an earlier application: fill them from your saved answers (no AI)
+      await recallFields(plan.filter((it) => it.ui === "check" && C.canAsk(it) && !isTouched(it.field) && !String(fieldState(it.field) ?? "").trim()));
       // 2) resume upload
       for (const it of plan.filter((i) => i.kind === "resume")) {
         const r = await ensureResume();
@@ -164,6 +166,38 @@
   });
   window.addEventListener("scroll", showAskMarker, { passive: true, capture: true });
   window.addEventListener("resize", showAskMarker, { passive: true });
+
+  async function recallFields(items) {
+    if (!items.length) return;
+    const batch = items.map((it, i) => ({ it, q: C.questionFor(it, `r${i}`) })).filter((b) => b.q.question.trim().length >= 2);
+    if (!batch.length) return;
+    const r = await send({ cmd: "recall", questions: batch.map((b) => ({ id: b.q.id, question: b.q.question })) });
+    const got = new Map((r?.answers || []).map((a) => [a.id, a.answer]));
+    for (const { it, q } of batch) {
+      const answer = got.get(q.id);
+      if (!answer || isTouched(it.field)) continue;
+      const shown = await C.apply(it, answer);
+      if (!shown) continue;
+      it.shown = shown; it.value = answer; it.source = "saved"; it.ui = "ai";
+      S.setBy.set(it.field.el, fieldState(it.field));
+      it.note = "Your saved answer from an earlier application: check it fits.";
+      outline(targetEl(it.field), "ai");
+    }
+    report();
+  }
+
+  /** What you typed or chose yourself in fields dot couldn't fill (or rewrote), to remember for next time. */
+  function typedAnswers() {
+    const out = [];
+    for (const it of S.items) {
+      const el = it.field.el;
+      if (!el || !C.canAsk(it) || !(isTouched(it.field) || it.ui === "check")) continue;
+      const value = el.tagName === "SELECT" ? (el.selectedOptions?.[0]?.text || "") : typeof el.value === "string" ? el.value : (el.isContentEditable ? el.innerText : "");
+      const question = C.questionFor(it, "x").question;
+      if (value.trim() && question.trim().length >= 2 && !/^(select|choose|--)/i.test(value.trim())) out.push({ question: question.slice(0, 2000), answer: value.trim().slice(0, 10000) });
+    }
+    return out;
+  }
 
   async function askFields(items, manual = false) {
     const jobId = S.jobId;
@@ -232,6 +266,7 @@
       if (msg.cmd === "open") { if (isTop) await Panel.mount(); trackEdits(true); reply({ ok: true }); return; }   // panel only: nothing is filled until you press Start
       if (msg.cmd === "start") { if (isTop) await Panel.mount(); await start(msg); reply({ ok: true }); return; }
       if (msg.cmd === "job") { S.jobId = msg.jobId; S.resume = null; reply({ ok: true }); return; }
+      if (msg.cmd === "remember") { const answers = typedAnswers(); if (answers.length) await send({ cmd: "remember", jobId: msg.jobId, url: msg.url, answers }); reply({ ok: true }); return; }
       if (msg.cmd === "rescan") { await start({ rescan: true }); reply({ ok: true }); return; }
       if (msg.cmd === "stop") { stop(); reply({ ok: true }); return; }
       if (msg.cmd === "jump") { jump(msg.idx); reply({ ok: true }); return; }
@@ -263,10 +298,17 @@
       $(".rescan").onclick = () => send({ cmd: "broadcast", payload: { cmd: "rescan" } });
       $(".capture").onclick = async () => { const r = await send({ cmd: "capture" }); this.toast(r?.ok ? `Form sent to dot (${r.count} fields). Thanks!` : r?.error || "Capture failed"); };
       $(".applied").onclick = async () => {
-        if (!this.session?.jobId) { this.toast("Pick the job first"); return; }
-        if (!confirm("Mark this job as Applied in Company Records? Only do this after you have submitted the application.")) return;
+        if (!this.session?.jobId) {
+          const job = C.readJob();
+          if (!job.title || !job.company) { this.toast("This job isn't in your dashboard yet. Press Save this job, check the details, then Mark applied."); this.showSave(job); return; }
+          if (!confirm(`This job isn't in your dashboard yet.\n\nSave “${job.company} — ${job.title}” and mark it Applied? Only do this after you have submitted the application.`)) return;
+          const saved = await send({ cmd: "saveJob", job: this.payload(job) });
+          if (!saved?.ok) { this.toast(saved?.error || "Couldn’t save the job"); return; }
+          this.session = await send({ cmd: "session" }); this.renderJob();
+        } else if (!confirm("Mark this job as Applied in Company Records? Only do this after you have submitted the application.")) return;
         const r = await send({ cmd: "applied", jobId: this.session.jobId, url: location.href });
         this.toast(r?.ok ? (r.changed ? "Marked Applied in the dashboard" : `Already ${r.stage}`) : r?.error || "Couldn’t update the dashboard");
+        if (r?.ok) send({ cmd: "rememberAll", jobId: this.session.jobId, url: location.href });   // what you typed yourself is filled for you next time
       };
       this.session = await send({ cmd: "session" });
       this.renderJob();
@@ -279,7 +321,8 @@
       const opts = (s.matches || []).map((m) => `<option value="${m.id}" ${m.id === s.jobId ? "selected" : ""}>${esc(m.company)} — ${esc(m.title)}</option>`).join("");
       box.innerHTML = `<label>Job <select class="jobsel"><option value="">${s.jobId ? "" : "Pick the job for this form…"}</option>${opts}</select></label>
         <div class="srch"><input class="q" placeholder="Search your jobs (company or title)"><button class="go">Find</button></div>
-        <small>${s.jobId ? (s.confident ? "Matched to this page automatically." : "Chosen job. Answers and resume use it.") : "Without a job, answers stay general and your default resume is used."}</small>`;
+        <small>${s.jobId ? (s.linked === "opener" ? "Linked to the job from the tab that opened this page. Change it if that's wrong." : s.linked === "recent" ? "Linked to the job you saved a few minutes ago. Change it if that's wrong." : s.confident ? "Matched to this page automatically." : "Chosen job. Answers and resume use it.") : "Without a job, answers stay general and your default resume is used."}</small>
+        ${s.jobId ? "" : `<button class="savejob">Save this job</button>`}<div class="saveform" hidden></div>`;
       const sel = box.querySelector(".jobsel");
       sel.onchange = async () => { await send({ cmd: "setJob", jobId: sel.value || null }); this.session = await send({ cmd: "session" }); this.renderJob(); this.toast("Job set. After Start, press Fill new fields to rewrite answers for it."); };
       box.querySelector(".go").onclick = async () => {
@@ -287,7 +330,31 @@
         const r = await send({ cmd: "search", q }); this.session.matches = r?.matches || []; this.renderJob();
         if (!r?.matches?.length) this.toast("No matching job in the dashboard");
       };
+      box.querySelector(".savejob")?.addEventListener("click", () => this.showSave(C.readJob()));
       this.root.querySelector(".plat").textContent = C.platform();
+    },
+    /** The posting as read from the page, for you to check before it goes to the dashboard. */
+    showSave(job) {
+      const f = this.root.querySelector(".saveform"); if (!f) return;
+      this.draftJob = job;
+      f.hidden = false;
+      f.innerHTML = `<small>${job.found === "structured" ? "Read from the page's job data." : "Read from the page heading: check these."} ${job.jd_text ? `Description: ${job.jd_text.length.toLocaleString()} characters.` : "No description found."}</small>
+        <label>Title <input class="t" value="${esc(job.title)}"></label><label>Company <input class="c" value="${esc(job.company)}"></label>
+        <label>Location <input class="l" value="${esc(job.location)}" placeholder="${job.remote ? "Remote" : "City"}"></label>
+        ${job.salary ? `<small>Salary: ${esc(job.salary)}</small>` : ""}<button class="dosave primary">Save to dashboard</button>`;
+      f.querySelector(".dosave").onclick = async () => {
+        const edited = { ...this.draftJob, title: f.querySelector(".t").value.trim(), company: f.querySelector(".c").value.trim(), location: f.querySelector(".l").value.trim() };
+        if (!edited.title || !edited.company) { this.toast("Title and company are needed"); return; }
+        const r = await send({ cmd: "saveJob", job: this.payload(edited) });
+        if (!r?.ok) { this.toast(r?.error || "Couldn’t save the job"); return; }
+        this.session = await send({ cmd: "session" }); this.renderJob();
+        this.toast(r.created ? "Saved to your dashboard (stage Saved)" : `Already in your dashboard (${r.job.stage})`);
+      };
+    },
+    payload(j) {
+      const u = new URL(j.url); u.hash = "";
+      return { url: u.href, title: j.title.slice(0, 300), company: j.company.slice(0, 200), location: (j.location || (j.remote ? "Remote" : "")).slice(0, 200),
+        remote: Boolean(j.remote), salary: (j.salary || "").slice(0, 300), posted: j.posted || "", jd_text: (j.jd_text || "").slice(0, 60000), found: j.found };
     },
     update({ frameId, rows }) {
       if (!this.root) return;
@@ -320,6 +387,7 @@
   header .x{margin-left:auto;background:transparent;border:0;color:#fff;font-size:15px;cursor:pointer}
   .job{padding:8px 12px;border-bottom:1px solid #f1f5f9;display:flex;flex-direction:column;gap:4px}.job select,.job input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:5px 6px;font:inherit}
   .job label{display:flex;flex-direction:column;gap:2px;font-weight:600}.job small{color:#64748b}.srch{display:flex;gap:4px}.srch input{flex:1}
+  .saveform{display:flex;flex-direction:column;gap:4px;border:1px dashed #c7d2fe;border-radius:10px;padding:6px 8px;background:#f8fafc}.savejob{align-self:flex-start}
   .sum{display:flex;flex-wrap:wrap;gap:4px;padding:6px 12px}.sum span{border-radius:999px;padding:1px 8px;font-size:11px}
   .g{background:#ecfdf5;color:#047857}.b{background:#eff6ff;color:#1d4ed8}.v{background:#f5f3ff;color:#6d28d9}.y{background:#fffbeb;color:#b45309}.r{background:#fef2f2;color:#b91c1c}
   .err{padding:0 12px;color:#b91c1c;min-height:0}.err.ok{color:#047857}.err:not(:empty){padding:6px 12px}

@@ -26,8 +26,17 @@ async function start(tab) {
   if (!s.jobId) {
     try {
       const m = await json(`/api/autofill/match?url=${encodeURIComponent(tab.url)}&title=${encodeURIComponent(tab.title || "")}`);
-      s = await setS(tab.id, { matches: m.matches, confident: m.confident, jobId: m.confident ? m.matches[0].id : (s.jobId || null) });
+      s = await setS(tab.id, { matches: m.matches, confident: m.confident, jobId: m.confident ? m.matches[0].id : (s.jobId || null), linked: null });
     } catch { /* panel shows the error from session */ }
+  }
+  // "Apply on company website" from Naukri, LinkedIn, Indeed…: the employer's page opens in a new tab. Link it to the job
+  // you had open in the tab that opened it, or else to the job you saved in the last 45 minutes. You can change it in the panel.
+  if (!s.jobId) {
+    const opener = tab.openerTabId ? await getS(tab.openerTabId) : {};
+    const { lastSaved } = await chrome.storage.session.get("lastSaved");
+    const pick = opener.jobId ? { ...(opener.matches || []).find((x) => x.id === opener.jobId), id: opener.jobId, via: "opener" }
+      : lastSaved && Date.now() - lastSaved.at < 45 * 60_000 ? { ...lastSaved.job, via: "recent" } : null;
+    if (pick?.id) s = await setS(tab.id, { jobId: pick.id, confident: false, linked: pick.via, matches: [pick, ...(s.matches || []).filter((x) => x.id !== pick.id)] });
   }
   await setS(tab.id, { active: false, host: site(tab.url) });
   await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["core.js", "content.js"] }).catch(() => {});
@@ -44,7 +53,18 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     try {
       switch (msg.cmd) {
-        case "session": { const s = await getS(tabId); return reply({ ok: true, profile: await profile(msg.fresh === true), jobId: s.jobId || null, matches: s.matches || [], confident: Boolean(s.confident) }); }
+        case "session": { const s = await getS(tabId); return reply({ ok: true, profile: await profile(msg.fresh === true), jobId: s.jobId || null, matches: s.matches || [], confident: Boolean(s.confident), linked: s.linked || null }); }
+        case "saveJob": {
+          const r = await json("/api/autofill/jobs", { method: "POST", body: JSON.stringify(msg.job) });
+          const s = await getS(tabId);
+          await setS(tabId, { jobId: r.job.id, confident: true, linked: null, matches: [r.job, ...(s.matches || []).filter((x) => x.id !== r.job.id)] });
+          await chrome.storage.session.set({ lastSaved: { job: r.job, at: Date.now() } });
+          await chrome.tabs.sendMessage(tabId, { cmd: "job", jobId: r.job.id }).catch(() => {});
+          return reply({ ok: true, ...r });
+        }
+        case "rememberAll": await chrome.tabs.sendMessage(tabId, { cmd: "remember", jobId: msg.jobId, url: msg.url }).catch(() => {}); return reply({ ok: true });
+        case "recall": return reply({ ok: true, ...(await json("/api/autofill/recall", { method: "POST", body: JSON.stringify({ questions: msg.questions }) })) });
+        case "remember": return reply({ ok: true, ...(await json("/api/autofill/remember", { method: "POST", body: JSON.stringify({ job_id: msg.jobId || null, page_url: msg.url || null, answers: msg.answers }) })) });
         case "setJob": { await setS(tabId, { jobId: msg.jobId, confident: false }); await chrome.tabs.sendMessage(tabId, { cmd: "job", jobId: msg.jobId }); return reply({ ok: true }); }
         case "search": { const m = await json(`/api/autofill/match?q=${encodeURIComponent(msg.q)}`); const s = await getS(tabId); const keep = (s.matches || []).filter((x) => x.id === s.jobId); await setS(tabId, { matches: [...keep, ...m.matches.filter((x) => x.id !== s.jobId)] }); return reply({ ok: true, matches: [...keep, ...m.matches.filter((x) => x.id !== s.jobId)] }); }
         case "answers": { const j = await json("/api/autofill/answers", { method: "POST", body: JSON.stringify({ job_id: msg.jobId || null, page_url: msg.url, manual: msg.manual === true, questions: msg.questions }) }); return reply(j); }

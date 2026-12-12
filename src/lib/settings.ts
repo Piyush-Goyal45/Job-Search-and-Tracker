@@ -47,6 +47,7 @@ export type Profile = ApplicationProfile & {
   notice_period: string; earliest_joining: string; current_ctc: string; expected_ctc: string; expected_ctc_only_when_asked: boolean;
   relocation: string; work_authorization: string; needs_sponsorship: string; gender: string; disability: string;
   why_change: string; extra_notes: string; resume_facts: string;
+  remote_expected_salary: string; remote_engagement: string; remote_timezone: string; remote_notes: string;
 };
 export const EMPTY_PROFILE: Profile = {
   ...EMPTY_APPLICATION_PROFILE,
@@ -56,6 +57,7 @@ export const EMPTY_PROFILE: Profile = {
   notice_period: "", earliest_joining: "", current_ctc: "", expected_ctc: "", expected_ctc_only_when_asked: true,
   relocation: "", work_authorization: "", needs_sponsorship: "", gender: "", disability: "",
   why_change: "", extra_notes: "", resume_facts: "",
+  remote_expected_salary: "", remote_engagement: "", remote_timezone: "", remote_notes: "",
 };
 export type AIChoice = { provider: Provider; model: string; reasoning: Reasoning };
 export const DEFAULT_AI = { provider: "dot-claude", model: "haiku", reasoning: "low" } satisfies AIChoice;

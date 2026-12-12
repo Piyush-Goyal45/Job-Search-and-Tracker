@@ -10,9 +10,11 @@ if reset and not re.fullmatch(r"test[a-z0-9_]*", schema):
     sys.exit("Reset is permitted only for explicitly named test schemas")
 c = connect(schema)
 if reset:
-    for t in ["dot_answer_queue", "form_captures", "answers", "app_settings", "events", "emails", "referrals", "resumes", "jobs", "companies", "meta"]:
+    for t in ["treg_spend", "scrape_runs", "dot_answer_queue", "form_captures", "answers", "app_settings", "events", "emails", "referrals", "resumes", "jobs", "companies", "meta"]:
         c.execute(sql.SQL("drop table if exists {}.{}").format(sql.Identifier(schema), sql.Identifier(t)))
 c.execute((ROOT / "db/schema.sql").read_text().replace("create extension if not exists pgcrypto;", ""))
+c.execute((ROOT / "db/migrations/008_server_only_access.sql").read_text())
+c.execute((ROOT / "db/migrations/010_discovery_v4.sql").read_text())
 CSV = sorted(HOME.glob("slack-files/*vishal_job_matches_2026-12-05_v2.csv"))[-1]
 mi = sqlite3.connect(HOME / "linkedin_market_intel/data/03_aligned/market_intel.db")
 jd = dict(mi.execute("select job_posting_id, description from jobs").fetchall())
@@ -70,5 +72,29 @@ if schema != "public" and (schema == "test" or "--fixtures" in sys.argv):
     c.execute("""insert into emails(gmail_msgid,from_addr,subject,snippet,body_text,received_at,kind,needs_review,category,triage_state) values
         ('1883000000000000004','hr@pending.example','Next steps for your application','Could you share your availability','Could you share your availability this week?',now() - interval '30 minutes','other',true,'action','pending')""")
     c.execute("update jobs set salary_text='₹12 lakh–₹15 lakh/year',salary_source_url=url where id=%s", (j,))
+    # Rules v4 fixtures: evidence on the Bain job, a recruiter contact, a run and Treg spend receipts.
+    c.execute("""update jobs set source='ATS watchlist', apply_route='Employer ATS', requisition_key='lever:bain:fixture-1', open_status='open',
+        open_evidence='listed on the employer''s live Lever board', open_checked_at=now() - interval '3 hours', fit_status='fit', experience_status='met',
+        experience_evidence='0-2 years of experience building web applications', skills_matched=7, skills_total=8,
+        also_on='[{"platform":"LinkedIn","url":"https://www.linkedin.com/jobs/view/1111111111"}]', discovered_run='20261212-090000',
+        lead_url='https://www.linkedin.com/posts/test-hiring-post' where id=%s""", (j,))
+    pm = c.execute("select j.id from jobs j join companies c on c.id=j.company_id where c.name ilike 'Postman%%'").fetchone()[0]
+    c.execute("""insert into referrals(job_id,kind,name,title,linkedin_url,email,email_status,evidence,subject,message) values (%s,'recruiter','Riya Recruiter',
+        'Talent Acquisition, Postman India','https://www.linkedin.com/in/riya-recruiter','riya.recruiter@postman.example','verified','Named recruiter on the job post',
+        'Application: Software Engineer','Hi Riya, I applied for the Software Engineer role today. I build React and Node apps at Sifars. Resume attached.')""", (pm,))
+    c.execute("update referrals set is_alumni=true, tenure_months=14 where name='Test Person'")
+    c.execute("""insert into scrape_runs(run_id,started_at,finished_at,verified_fits,expanded,stats,sources,errors) values
+        ('20261212-090000', now() - interval '5 hours', now() - interval '4 hours', 17, true, '{"found": 640, "unique": 512}',
+         '{"ATS watchlist": {"found": 120, "passed": 30, "verified": 9, "ready": 6, "tailoring": 3, "verify": 0, "cost_usd": 0},
+           "LinkedIn (Treg)": {"found": 150, "passed": 40, "verified": 6, "ready": 4, "tailoring": 2, "verify": 3, "cost_usd": 0.046},
+           "LinkedIn post": {"found": 40, "passed": 6, "verified": 2, "ready": 1, "tailoring": 1, "verify": 4, "cost_usd": 0.004}}',
+         '["Glassdoor: one page failed twice"]'),
+        ('20261211-090000', now() - interval '1 day 5 hours', now() - interval '1 day 4 hours', 9, true, '{}', '{"ATS watchlist": {"found": 100, "verified": 9, "cost_usd": 0}}', '[]')""")
+    c.execute("""insert into treg_spend(at,account,workstream,endpoint,http_status,charge_usd,outcome,run_id,source,dedupe_key) values
+        (now() - interval '4 hours','company','discovery','harvestapi.linkedin.search.jobs',200,0.0005,'ok','20261212-090000','LinkedIn (Treg)','fx-1'),
+        (now() - interval '4 hours','company','discovery','harvestapi.linkedin.job.get',200,0.045,'ok','20261212-090000','LinkedIn (Treg)','fx-2'),
+        (now() - interval '4 hours','company','outreach','people.email.find',200,0.002,'ok','20261212-090000',null,'fx-3'),
+        (now() - interval '4 hours','personal','discovery','litescrape.web.fetch',200,null,'ok','20261212-090000','Hirist','fx-4'),
+        (now() - interval '40 days','company','research','hirebase.jobs.search',200,0.0225,'ok',null,null,'fx-5')""")
 c.commit()
 print(schema, "seeded jobs:", n, "| totals:", {t: c.execute(f"select count(*) from {t}").fetchone()[0] for t in ["companies", "jobs", "resumes", "referrals", "emails", "events"]})

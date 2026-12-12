@@ -8,8 +8,14 @@ export type JobRow = {
   stage: string; priority: number | null; resume_plan: string | null; applied_at: string | null; follow_up_at: string | null;
   blocked_reason: string | null; salary_text: string | null; salary_source_url: string | null;
   notes: string | null; archived: boolean; created_by: string; created_at: string; updated_at: string;
+  source: string | null; apply_route: string | null; requisition_key: string | null; open_status: string | null; open_evidence: string | null;
+  open_checked_at: string | null; fit_status: string | null; experience_status: string | null; experience_evidence: string | null;
+  skills_matched: number | null; skills_total: number | null; verify_reasons: string[]; lead_url: string | null;
+  also_on: { platform: string; url: string }[];
   resumes: { id: string; label: string; filename: string; created_at: string; base_score: number | null; tailored_score: number | null; reviewer_decision: string | null; change_note: string | null; report: string | null }[];
-  referrals: { id: string; name: string; title: string | null; linkedin_url: string | null; reason: string | null; message: string | null; status: string; sent_at: string | null }[];
+  referrals: { id: string; name: string; title: string | null; linkedin_url: string | null; reason: string | null; message: string | null; status: string; sent_at: string | null;
+    kind: string; email: string | null; email_status: string | null; evidence: string | null; subject: string | null; is_alumni: boolean | null;
+    tenure_months: number | null; followup_at: string | null }[];
   new_emails: number;
   email_count: number;
   ready_fit_tier: number;
@@ -21,6 +27,8 @@ export async function listJobs(): Promise<JobRow[]> {
       j.experience, j.match_pct, j.why_fit, j.gaps, to_char(j.posted_at, 'YYYY-MM-DD') as posted_at, j.applicants, j.easy_apply, j.is_open,
       j.stage, j.blocked_reason, j.salary_text, j.salary_source_url, j.priority, j.resume_plan, j.applied_at, to_char(j.follow_up_at, 'YYYY-MM-DD') as follow_up_at, j.notes, j.archived,
       j.created_by, j.created_at, j.updated_at, j.jd_text,
+      j.source, j.apply_route, j.requisition_key, j.open_status, j.open_evidence, j.open_checked_at, j.fit_status, j.experience_status,
+      j.experience_evidence, j.skills_matched, j.skills_total, coalesce(j.verify_reasons, '{}') as verify_reasons, j.lead_url, coalesce(j.also_on, '[]') as also_on,
       (select value->>'total_experience' from app_settings where key = 'profile') as candidate_experience,
       coalesce((select json_agg(json_build_object('id', r.id, 'label', r.label, 'filename', r.filename, 'created_at', r.created_at,
         'base_score', r.base_score, 'tailored_score', r.tailored_score, 'reviewer_decision', r.reviewer_decision,
@@ -35,7 +43,9 @@ export async function listJobs(): Promise<JobRow[]> {
         end) order by r.created_at desc)
         from resumes r where r.job_id = j.id and r.is_current), '[]') as resumes,
       coalesce((select json_agg(json_build_object('id', f.id, 'name', f.name, 'title', f.title, 'linkedin_url', f.linkedin_url,
-        'reason', f.reason, 'message', f.message, 'status', f.status, 'sent_at', f.sent_at) order by f.created_at)
+        'reason', f.reason, 'message', f.message, 'status', f.status, 'sent_at', f.sent_at, 'kind', f.kind, 'email', f.email,
+        'email_status', f.email_status, 'evidence', f.evidence, 'subject', f.subject, 'is_alumni', f.is_alumni, 'tenure_months', f.tenure_months,
+        'followup_at', to_char(f.followup_at, 'YYYY-MM-DD')) order by case f.kind when 'recruiter' then 0 when 'hiring_manager' then 1 when 'post_author' then 2 else 3 end, f.created_at)
         from referrals f where f.job_id = j.id), '[]') as referrals,
       (select count(*) from emails e where e.job_id = j.id and e.category = 'action' and e.done_at is null)::int as new_emails,
       (select count(*) from emails e where e.job_id = j.id)::int as email_count

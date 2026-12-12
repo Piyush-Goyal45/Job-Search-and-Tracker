@@ -32,7 +32,7 @@ export function ReferralButton({ job, onPatch, onOpenDrawer }: {
       {open && (
         <div role="dialog" aria-label="Referral contacts" className="animate-fade-in absolute right-0 z-40 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl bg-white shadow-xl ring-1 ring-slate-200 p-3 text-left">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-sm font-semibold">Referrals at {job.company}</p>
+            <p className="text-sm font-semibold">Outreach at {job.company}</p>
             <button onClick={() => setOpen(false)} className="p-1 rounded hover:bg-slate-100" aria-label="Close"><X className="size-4" /></button>
           </div>
           {n === 0 && (
@@ -46,7 +46,7 @@ export function ReferralButton({ job, onPatch, onOpenDrawer }: {
               <div key={r.id} className="rounded-lg border border-slate-200 p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-semibold">{r.name}</p>
+                    <p className="text-sm font-semibold">{r.name}{r.kind && r.kind !== "referral" && <span className="ml-1.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">{r.kind === "recruiter" ? "Recruiter" : r.kind === "hiring_manager" ? "Hiring manager" : "Post author"}</span>}</p>
                     {r.title && <p className="text-xs text-slate-500">{r.title}</p>}
                   </div>
                   {r.linkedin_url && (

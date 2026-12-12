@@ -1,8 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
+import { databaseEnvironment } from "@/lib/database-env";
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  const { previewBlocked } = databaseEnvironment(process.env);
+  if (previewBlocked) {
+    return new NextResponse("Company Records preview needs an isolated test database.", { status: 503 });
+  }
   if (pathname === "/login" || pathname === "/api/login") return NextResponse.next();
   // The Chrome extension authenticates with its own token; each /api/autofill route checks it (see lib/autofill-auth).
   if (pathname.startsWith("/api/autofill/")) return NextResponse.next();

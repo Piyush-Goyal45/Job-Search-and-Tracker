@@ -14,6 +14,8 @@ export const sql: postgres.Sql =
     max: 8, // more than 3 parallel queries were pipelined and could stall behind the Supabase pooler (6 Dec)
     idle_timeout: 20,
     connect_timeout: 15,
+    // Always encrypt traffic to a remote database (the driver's default is plain text). Local test databases are exempt.
+    ssl: /@(localhost|127\.0\.0\.1)[:/]/.test(databaseUrl ?? "@127.0.0.1/") ? false : "require",
     connection: { search_path: `${SCHEMA},pg_catalog` },
     types: { bigint: postgres.BigInt },
   }));

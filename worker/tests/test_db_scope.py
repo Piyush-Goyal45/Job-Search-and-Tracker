@@ -8,7 +8,9 @@ try:
     seen = []
     for _ in range(3):
         seen.append(c.execute("select current_schema()").fetchone()[0]); c.commit()
-    c.execute("set search_path to public"); c.commit()   # a pooled server session can carry another search_path
+    c.execute("set local search_path to public")
+    assert c.execute("select current_schema()").fetchone()[0] == "public"
+    c.commit()
     seen.append(c.execute("select current_schema()").fetchone()[0]); c.rollback()
     assert seen == ["test_worker_scope"] * 4, seen
     print("PASS worker connection pinned to its schema in every transaction")

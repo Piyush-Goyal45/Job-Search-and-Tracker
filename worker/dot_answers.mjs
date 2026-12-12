@@ -38,7 +38,8 @@ async function main() {
   if (!schema || !/^(public|test[a-z0-9_]*)$/.test(schema)) throw new Error("Set DOT_QUEUE_SCHEMA explicitly");
   if (!process.env.DOT_QUEUE_DATABASE_URL) throw new Error("Missing DOT_QUEUE_DATABASE_URL");
   cryptKey();
-  const db = postgres(process.env.DOT_QUEUE_DATABASE_URL, { max: 1, prepare: false, connect_timeout: 5 });
+  const db = postgres(process.env.DOT_QUEUE_DATABASE_URL, { max: 1, prepare: false, connect_timeout: 5,
+    ssl: /@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DOT_QUEUE_DATABASE_URL) ? false : "require" });
   const queue = db`${db(schema)}.${db("dot_answer_queue")}`;
   let lastCleanup = 0;
   let lastError = 0;

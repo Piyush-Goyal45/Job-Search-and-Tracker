@@ -95,7 +95,8 @@ flowchart LR
 
 ### 2e. Gmail (optional, not set up yet)
 
-- The dashboard can read your job emails **read-only** when you press "Check Gmail", to notice recruiter replies, interview invites and rejections and move the job's stage. It needs a Google "app password". It never sends or deletes mail.
+- The dashboard can read your job emails **read-only** to notice updates on jobs you already applied to (recruiter replies, interview invites, assessments, rejections) and move the job's stage. It needs a Google "app password". It never sends or deletes mail.
+- **It reads Gmail only when you press "Check Gmail" in the Inbox.** Never on page load, refresh, clicking Inbox or opening the Inbox.
 
 ---
 

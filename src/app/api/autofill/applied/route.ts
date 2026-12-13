@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { sql } from "@/lib/db";
 import { autofillAuth } from "@/lib/autofill-auth";
-/** Mark a job Applied from the extension, after Vishal submitted the form himself. Never moves a job backwards. */
+/** Mark a job Applied from the extension, after you submitted the form yourself. Never moves a job backwards. */
 export async function POST(req: Request) {
   const denied = await autofillAuth(req); if (denied) return denied;
   const p = z.object({ job_id: z.string().uuid(), page_url: z.string().max(2000).optional() }).safeParse(await req.json().catch(() => ({})));

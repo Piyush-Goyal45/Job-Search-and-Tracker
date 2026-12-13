@@ -36,7 +36,7 @@ export async function verifySession(token: string | undefined): Promise<string |
 }
 
 export function checkCredentials(user: string, pass: string): boolean {
-  const U = process.env.APP_USERNAME || "vishal";
+  const U = process.env.APP_USERNAME || "admin";
   const P = process.env.APP_PASSWORD || "";
   if (!P) return false;
   return user.trim().toLowerCase() === U.toLowerCase() && pass === P;

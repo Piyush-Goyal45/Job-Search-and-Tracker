@@ -1,8 +1,8 @@
 /* dot Apply Assistant: service worker. Talks to Company Records with your extension token; the page never sees the token. */
-const DEFAULT_URL = "https://company-records-opal.vercel.app";
-const cfg = async () => { const c = await chrome.storage.local.get(["baseUrl", "token"]); return { baseUrl: (c.baseUrl || DEFAULT_URL).replace(/\/+$/, ""), token: c.token || "" }; };
+const cfg = async () => { const c = await chrome.storage.local.get(["baseUrl", "token"]); return { baseUrl: (c.baseUrl || "").replace(/\/+$/, ""), token: c.token || "" }; };
 async function api(path, init = {}) {
   const { baseUrl, token } = await cfg();
+  if (!/^https?:\/\//.test(baseUrl)) throw new Error("Add your dashboard URL in the dot Apply Assistant options.");
   if (!token) throw new Error("Add your extension token in the dot Apply Assistant options.");
   const r = await fetch(baseUrl + path, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}`, ...(init.body ? { "Content-Type": "application/json" } : {}) }, signal: AbortSignal.timeout(init.timeout || 70000) });
   if (r.status === 401) throw new Error("The dashboard rejected the token. Make a new one in Settings and paste it in the options.");
@@ -52,7 +52,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           const r = await api(`/api/autofill/resume${msg.jobId ? `?job_id=${msg.jobId}` : ""}`);
           if (!r.ok) return reply({ ok: false });
           const buf = new Uint8Array(await r.arrayBuffer()); let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-          return reply({ ok: true, base64: btoa(bin), filename: decodeURIComponent(r.headers.get("X-Filename") || "vishal_sharma_resume.pdf"), label: decodeURIComponent(r.headers.get("X-Resume-Label") || ""), source: r.headers.get("X-Resume-Source") });
+          return reply({ ok: true, base64: btoa(bin), filename: decodeURIComponent(r.headers.get("X-Filename") || "resume.pdf"), label: decodeURIComponent(r.headers.get("X-Resume-Label") || ""), source: r.headers.get("X-Resume-Source") });
         }
         case "report": await chrome.tabs.sendMessage(tabId, { cmd: "rows", frameId: sender.frameId, rows: msg.rows }, { frameId: 0 }).catch(() => {}); return reply({ ok: true });
         case "broadcast":

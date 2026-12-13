@@ -3,14 +3,14 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { sql } from "./db";
 import { EMPTY_APPLICATION_PROFILE, type ApplicationProfile } from "./application-profile";
 
-export const API_PROVIDERS = ["gemini", "anthropic", "openai", "opencode"] as const;
+export const API_PROVIDERS = ["anthropic", "openai", "opencode"] as const;
 export const DOT_PROVIDERS = ["dot-claude", "dot-codex", "dot-antigravity"] as const;
 export const PROVIDERS = [...DOT_PROVIDERS, ...API_PROVIDERS] as const;
 export type DotProvider = (typeof DOT_PROVIDERS)[number];
 export const isDot = (p: string): p is DotProvider => (DOT_PROVIDERS as readonly string[]).includes(p);
 /** Models each dot-computer engine accepts. Claude and Antigravity pick a model; Codex uses its own default. */
 export const DOT_MODELS: Record<DotProvider, string[]> = {
-  "dot-claude": ["sonnet", "haiku", "opus"],
+  "dot-claude": ["haiku", "sonnet", "opus"],
   "dot-codex": ["default"],
   "dot-antigravity": [
     "default",
@@ -35,8 +35,8 @@ export const DOT_MODELS: Record<DotProvider, string[]> = {
 };
 export type ApiProvider = (typeof API_PROVIDERS)[number];
 export type Provider = (typeof PROVIDERS)[number];
-export const PROVIDER_LABEL: Record<Provider, string> = { gemini: "Google Gemini", anthropic: "Anthropic Claude", openai: "OpenAI", opencode: "OpenCode Zen", "dot-claude": "dot computer · Claude", "dot-codex": "dot computer · ChatGPT (Codex)", "dot-antigravity": "dot computer · Antigravity" };
-export const ENV_KEY: Record<ApiProvider, string> = { gemini: "GEMINI_API_KEY", anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", opencode: "OPENCODE_API_KEY" };
+export const PROVIDER_LABEL: Record<Provider, string> = { anthropic: "Anthropic Claude", openai: "OpenAI", opencode: "OpenCode Zen", "dot-claude": "dot computer · Claude", "dot-codex": "dot computer · ChatGPT (Codex)", "dot-antigravity": "dot computer · Antigravity" };
+export const ENV_KEY: Record<ApiProvider, string> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", opencode: "OPENCODE_API_KEY" };
 export const REASONING = ["off", "low", "medium", "high"] as const;
 export type Reasoning = (typeof REASONING)[number];
 
@@ -47,6 +47,7 @@ export type Profile = ApplicationProfile & {
   notice_period: string; earliest_joining: string; current_ctc: string; expected_ctc: string; expected_ctc_only_when_asked: boolean;
   relocation: string; work_authorization: string; needs_sponsorship: string; gender: string; disability: string;
   why_change: string; extra_notes: string; resume_facts: string;
+  remote_expected_salary: string; remote_engagement: string; remote_timezone: string; remote_notes: string;
 };
 export const EMPTY_PROFILE: Profile = {
   ...EMPTY_APPLICATION_PROFILE,
@@ -56,11 +57,10 @@ export const EMPTY_PROFILE: Profile = {
   notice_period: "", earliest_joining: "", current_ctc: "", expected_ctc: "", expected_ctc_only_when_asked: true,
   relocation: "", work_authorization: "", needs_sponsorship: "", gender: "", disability: "",
   why_change: "", extra_notes: "", resume_facts: "",
+  remote_expected_salary: "", remote_engagement: "", remote_timezone: "", remote_notes: "",
 };
 export type AIChoice = { provider: Provider; model: string; reasoning: Reasoning };
-export const DEFAULT_AI = { provider: "dot-claude", model: "sonnet", reasoning: "low" } satisfies AIChoice;
-/** Gemini models tried in order when the chosen AI fails or Gemini is overloaded. */
-export const GEMINI_FALLBACKS = ["gemini-3.5-flash", "gemini-flash-lite-latest", "gemini-3-flash-preview"];
+export const DEFAULT_AI = { provider: "dot-claude", model: "haiku", reasoning: "low" } satisfies AIChoice;
 
 // One query for all settings. Parallel queries through the Supabase pooler can stall (pipelining), so callers read once.
 export async function allSettings(): Promise<Record<string, unknown>> {

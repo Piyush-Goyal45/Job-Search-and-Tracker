@@ -5,6 +5,7 @@ import { Shell } from "./Shell";
 import { ProfileDetails } from "./ProfileDetails";
 import { EMPTY_PROFILE_PLACEHOLDER, type ProfileShape } from "./ProfileDetails";
 import { Button, copyText, cx, inputCls, useToast } from "./ui";
+import { RESUME_FACTS_MAX } from "@/lib/resume-facts";
 
 type Profile = ProfileShape;
 type Keys = Record<string, { set: boolean; last4: string | null; from: string | null }>;
@@ -18,9 +19,11 @@ const GROUPS: { title: string; fields: [string, string, ("area" | "check")?][] }
   { title: "Standard answers", fields: [["notice_period", "Notice period"], ["earliest_joining", "Earliest joining"], ["current_ctc", "Current CTC (INR/year)"], ["expected_ctc", "Expected CTC (INR/year)"],
     ["expected_ctc_only_when_asked", "Give expected CTC only when a form asks for it", "check"], ["relocation", "Relocation"], ["work_authorization", "Work authorization"], ["needs_sponsorship", "Needs visa sponsorship"],
     ["gender", "Gender"], ["disability", "Disability"], ["why_change", "Why I'm looking to change jobs", "area"], ["extra_notes", "Other facts the AI may use", "area"]] },
+  { title: "Remote jobs abroad", fields: [["remote_expected_salary", "Expected pay for remote roles (e.g. USD 30,000/year or USD 15/hour)"], ["remote_engagement", "How I can be hired (e.g. contractor, or employee via an EOR like Deel)"],
+    ["remote_timezone", "Working hours overlap (e.g. IST, can overlap 4 hours with US Eastern)"], ["remote_notes", "Other remote facts (equipment, internet backup, start date)", "area"]] },
 ];
 const DOT_MODELS: Record<string, string[]> = {
-  "dot-claude": ["sonnet", "haiku", "opus"],
+  "dot-claude": ["haiku", "sonnet", "opus"],
   "dot-codex": ["default"],
   "dot-antigravity": [
     "default",
@@ -45,8 +48,8 @@ const DOT_MODELS: Record<string, string[]> = {
 };
 const isDot = (p: string) => p in DOT_MODELS;
 const DOT_MODEL_LABEL: Record<string, string> = {
-  sonnet: "Sonnet (recommended)",
-  haiku: "Haiku (fastest)",
+  sonnet: "Sonnet (uses more of your Claude limit)",
+  haiku: "Haiku (recommended: fastest, lightest on your Claude limit)",
   opus: "Opus (best, slowest)",
   default: "Default",
   "gemini-4-neon-low": "Gemini 4 Neon (Low)",
@@ -74,7 +77,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
   const [d, setD] = useState<Data | null>(null);
   const [profileRevision, setProfileRevision] = useState(0);
   const [profile, setProfile] = useState<Profile>(EMPTY_PROFILE_PLACEHOLDER);
-  const [ai, setAI] = useState({ provider: "gemini", model: "", reasoning: "low" });
+  const [ai, setAI] = useState({ provider: "dot-claude", model: "haiku", reasoning: "low" });
   const [models, setModels] = useState<string[]>([]);
   const [modelErr, setModelErr] = useState("");
   const [keyInput, setKeyInput] = useState("");
@@ -158,7 +161,7 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
           <span className="text-xs text-slate-500">Saved: {d.providers.find((p) => p.id === d.ai.provider)?.label} · {d.ai.model} · reasoning {d.ai.reasoning}</span>
         </div>
         {test && <p data-testid="ai-test-result" className={cx("mt-2 rounded-lg p-3 text-sm", test.error ? "bg-rose-50 text-rose-800" : "bg-emerald-50 text-emerald-900")}>{test.error ?? `“${test.answer}” · ${((test.ms ?? 0) / 1000).toFixed(1)}s${test.fallback ? ` · ${test.fallback}` : ""}`}</p>}
-        {onDot ? <p className="mt-3 text-xs text-slate-500">No API key required: this runs on the dot computer with its own sign-in, the same way dot answers in Slack. If it can’t answer, Claude or Antigravity on the dot computer tries next, then Gemini, and the panel tells you which one wrote the answer.</p> : <div className="mt-4 rounded-xl bg-slate-50 p-3">
+        {onDot ? <p className="mt-3 text-xs text-slate-500">No API key required: the helper on your laptop answers with Claude Code and your own Claude sign-in. Keep the helper running while you apply. Questions you have answered before are reused without asking the AI.</p> : <div className="mt-4 rounded-xl bg-slate-50 p-3">
           <p className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4" />{d.providers.find((p) => p.id === ai.provider)?.label} key</p>
           <p className="mt-1 text-xs text-slate-500" data-testid="key-status">{key?.set ? `Saved (ends in ${key.last4}${key.from === "server" ? ", set on the server" : ""}). Keys are stored encrypted and never shown again.` : "No key yet."}</p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -185,8 +188,9 @@ export function SettingsPage({ slackThread }: { slackThread?: string }) {
         <ProfileDetails key={profileRevision} profile={profile} update={(patch) => setProfile((p) => ({ ...p, ...patch }))} />
         <div className="mt-4">
           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Resume facts (from your master resume)</h3>
-          <p className="mb-2 text-xs text-slate-500">The AI may only use what is written here and above. Keep the Do Not Claim list in it.</p>
+          <p className="mb-2 text-xs text-slate-500">The AI may only use what is written here and above. Keep the Do Not Claim list in it. Every AI answer sends this text, so keep it short: only the first {RESUME_FACTS_MAX.toLocaleString()} characters are used.</p>
           <textarea data-testid="p-resume_facts" className={cx(inputCls, "min-h-64 font-mono text-xs")} value={String(profile.resume_facts ?? "")} onChange={(e) => setProfile({ ...profile, resume_facts: e.target.value })} />
+          <p className={cx("mt-1 text-xs", String(profile.resume_facts ?? "").length > RESUME_FACTS_MAX ? "font-semibold text-red-600" : "text-slate-500")} data-testid="p-resume_facts-count">{String(profile.resume_facts ?? "").length.toLocaleString()} / {RESUME_FACTS_MAX.toLocaleString()} characters</p>
         </div>
       </section>
 

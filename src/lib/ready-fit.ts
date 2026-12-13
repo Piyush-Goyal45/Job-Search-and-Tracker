@@ -6,6 +6,7 @@ type FitEvidence = {
   why_fit: string | null;
   gaps: string | null;
   jd_text?: string | null;
+  experience_status?: string | null;   // Rules v4: scraper's quoted experience check wins over text parsing
 };
 
 const YEAR_SPAN = /\b(\d{1,2}(?:\.\d+)?)\s*(?:(?:\+\s*)|(?:[-–—]|\bto\b)\s*\d{1,2}(?:\.\d+)?\s*\+?\s*)?(?:years?\b|yrs?\b|yoe\b)/gi;
@@ -45,9 +46,10 @@ export function readyFitTier(j: FitEvidence, years: number | null): number {
   const minimum = stated.length ? Math.max(...stated) : explicitlyEntry ? 0 : null;
   const internshipsExcluded = /(?:excluding|excludes?|does not count|not counting|do not count)\s+(?:any\s+)?internships?|internships?\s+(?:do not|will not|don['’]t)\s+count/i
     .test(`${j.experience ?? ""}\n${j.jd_text ?? ""}`);
-  const experienceMet = years !== null && minimum !== null && minimum <= years && !(internshipsExcluded && minimum > 0);
-  const experienceUnknown = minimum === null || (internshipsExcluded && !experienceMet);
-  const experienceGap = years !== null && minimum !== null && minimum > years;
+  const v4 = j.experience_status;
+  const experienceMet = v4 ? v4 === "met" : years !== null && minimum !== null && minimum <= years && !(internshipsExcluded && minimum > 0);
+  const experienceUnknown = v4 ? v4 === "unknown" : minimum === null || (internshipsExcluded && !experienceMet);
+  const experienceGap = v4 ? v4 === "gap" : years !== null && minimum !== null && minimum > years;
   const adjacent = specialist.test(j.title);
   const aligned = !adjacent && (targetRole.test(j.title) ||
     (relatedRole.test(j.title) && stackEvidence.test(`${j.why_fit ?? ""}\n${j.jd_text ?? ""}`)));

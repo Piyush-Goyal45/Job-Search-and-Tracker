@@ -17,7 +17,9 @@ export const stageMeta = (k: string) => STAGES.find((s) => s.key === k) ?? STAGE
 export const ACTIVE_STAGES: StageKey[] = ["applied", "screening", "interview"];
 export const TERMINAL_STAGES: StageKey[] = ["offer", "rejected", "ghosted"];
 
-export function verifyReasons(title: string, stage?: string): string[] {
+/** Rules v4: structured reasons from the scraper win; older rows fall back to the [Verify …] title tags. */
+export function verifyReasons(title: string, stage?: string, structured?: string[] | null): string[] {
+  if (structured && structured.length) return [...new Set(structured)];
   const out: string[] = [];
   const matches = title.matchAll(/\[verify(?:\s*:\s*|\s+)([^\]]+)\]/gi);
   for (const m of matches) {

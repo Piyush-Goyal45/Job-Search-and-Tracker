@@ -45,16 +45,21 @@ test("To verify queue highlights jobs, explains what to verify, and moves cleanl
   await expect(page.getByTestId("drawer-verify-box")).toContainText("Check tech stack");
   await page.getByTestId("drawer-close").click();
 
-  // Seeded Ready job (Bain) shows "Use original resume" + PDF download at top of Overview
+  // A seeded Ready job shows "Use original resume" + PDF download at top of Overview.
+  // (Picked from the API: earlier specs, e.g. the extension's Mark applied, move individual seeded jobs.)
+  const all = (await (await page.request.get("/api/jobs")).json()) as { company: string; stage: string; archived: boolean; resumes: { filename: string }[] }[];
+  const readyJob = all.find((j) => j.stage === "ready" && !j.archived && j.resumes[0]?.filename === "vishal_sharma_resume.pdf")!;
+  expect(readyJob).toBeTruthy();
   await page.getByTestId("stat-ready").click();
-  await page.locator('[data-testid="job-row"][data-company="Bain & Company"]').click();
+  await page.getByTestId("search").fill(readyJob.company);
+  await page.locator(`[data-testid="job-row"][data-company="${readyJob.company}"]`).first().click();
   await expect(page.getByTestId("drawer-resume-banner")).toContainText("Use original resume");
   await expect(page.getByTestId("drawer-resume-banner")).toContainText("vishal_sharma_resume.pdf");
   await page.getByTestId("drawer-close").click();
 
   // Stage guide explains To verify
   await page.getByRole("button", { name: "Stage guide" }).click();
-  await expect(page.getByText("Needs a quick check before applying")).toBeVisible();
+  await expect(page.getByText("A promising lead with one named check left")).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Board shows highlighted To verify column with reasons and a To-verify-only scraped-day filter

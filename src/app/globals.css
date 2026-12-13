@@ -137,3 +137,46 @@ html.dark ::selection { background: #3730a3; }
 .dark .text-rose-700{color:color-mix(in oklab, oklch(64.5% 0.246 16.439) 62%, white)}
 .dark .text-rose-800{color:color-mix(in oklab, oklch(64.5% 0.246 16.439) 52%, white)}
 .dark .text-rose-900{color:color-mix(in oklab, oklch(64.5% 0.246 16.439) 44%, white)}
+
+/* Workspace surfaces and neutral navigation. Color carries meaning in statuses and charts. */
+.workspace-shell {
+  --workspace-canvas: #f3f3f1;
+  --workspace-chrome: #fafaf8;
+  --workspace-active: #e8e8e4;
+  --workspace-ink: #232321;
+  --workspace-muted: #555550;
+  --workspace-mark: #292926;
+  --workspace-mark-ink: #fff;
+  background: var(--workspace-canvas);
+}
+.dark .workspace-shell {
+  --workspace-canvas: #151514;
+  --workspace-chrome: #1c1c1b;
+  --workspace-active: #30302e;
+  --workspace-ink: #f0efec;
+  --workspace-muted: #bcbab5;
+  --workspace-mark: #e9e7e0;
+  --workspace-mark-ink: #242422;
+  --color-slate-50: #242423;
+  --color-slate-100: #2b2b29;
+  --color-slate-200: #3a3a37;
+  --color-slate-300: #53534f;
+}
+.workspace-sidebar, .workspace-header, .workspace-detail-header {
+  background: var(--workspace-chrome);
+  border-color: var(--color-slate-200);
+  color: var(--workspace-ink);
+}
+.workspace-mark, .workspace-shell .workspace-primary {
+  background: var(--workspace-mark);
+  color: var(--workspace-mark-ink);
+}
+.workspace-shell .workspace-primary:hover { opacity: .9; }
+.workspace-nav { color: var(--workspace-muted); }
+.workspace-nav:hover, .workspace-nav[aria-current="page"] {
+  background: var(--workspace-active);
+  color: var(--workspace-ink);
+}
+.workspace-nav[aria-current="page"] { font-weight: 650; }
+.dark .workspace-shell .bg-white { background-color: #1c1c1b; }
+.workspace-detail { overflow: hidden; }

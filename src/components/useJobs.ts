@@ -37,11 +37,11 @@ export function useJobs(initial: JobRow[]) {
     return true;
   }, [toast]);
 
-  const patchReferral = useCallback(async (jobId: string, refId: string, data: { status?: string; message?: string }, msg?: string) => {
+  const patchReferral = useCallback(async (jobId: string, refId: string, data: { status?: string; message?: string; subject?: string; email?: string }, msg?: string) => {
     const r = await fetch(`/api/referrals/${refId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     if (!r.ok) { toast("Couldn't update referral", false); return; }
     const res = await r.json();
-    setJobs((js) => js.map((j) => j.id !== jobId ? j : { ...j, referrals: j.referrals.map((f) => (f.id === refId ? { ...f, ...data, sent_at: res.sent_at } : f)) }));
+    setJobs((js) => js.map((j) => j.id !== jobId ? j : { ...j, referrals: j.referrals.map((f) => (f.id === refId ? { ...f, ...data, sent_at: res.sent_at, followup_at: res.followup_at ?? f.followup_at } : f)) }));
     if (msg) toast(msg);
   }, [toast]);
 

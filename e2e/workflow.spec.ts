@@ -13,7 +13,7 @@ test("W1 inbox: Needs action first, full Gmail-style reader, mark done, move and
   const list=page.getByTestId("inbox-mail");
   await expect(list.filter({hasText:"Thank you for applying"})).toHaveCount(0);           // receipt is not in Needs action
   await expect(list.filter({hasText:"recruiters can"})).toHaveCount(0);                    // Naukri nudge is not either
-  await expect(list.filter({hasText:"Next steps for your application"})).toContainText("dot is reading");
+  await expect(list.filter({hasText:"Next steps for your application"})).toContainText("Queued for review");
   await list.filter({hasText:"Online assessment for Software Engineer"}).click();
   const reader=page.getByTestId("inbox-reader");
   await expect(reader.getByTestId("reader-subject")).toHaveText("Online assessment for Software Engineer");

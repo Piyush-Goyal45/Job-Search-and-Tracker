@@ -9,6 +9,7 @@ import { StatStrip } from "./StatStrip";
 import { byFit, byReadyFit } from "@/lib/fit";
 import { Button, cx, dateKeyIST, inputCls, MatchPill, PlatformBadge, relDay, scrapedDayOptions } from "./ui";
 import { useJobs, type JobRow } from "./useJobs";
+import { EvidenceChips } from "./Evidence";
 
 const PAGE_SIZE = 20;
 
@@ -260,7 +261,7 @@ export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow
                     </p>
                   )}
                   {slice.map((j) => {
-                    const checks = verifyReasons(j.title, j.stage);
+                    const checks = verifyReasons(j.title, j.stage, j.verify_reasons);
                     const curResume = j.resumes[0];
                     const tailored = isTailoredResume(j);
                     return (
@@ -285,6 +286,7 @@ export function Board({ initial, slackThread, unmatched = 0 }: { initial: JobRow
                           <MatchPill pct={j.match_pct} />
                         </div>
                         <p className="mt-0.5 line-clamp-2 text-xs text-slate-600">{j.title}</p>
+                        <EvidenceChips job={j} className="mt-1" />
                         {(j.location || j.experience) && (
                           <p className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-slate-500">
                             {j.location && <span className="inline-flex min-w-0 items-center gap-0.5 truncate"><MapPin className="size-2.5 shrink-0" />{j.location}</span>}

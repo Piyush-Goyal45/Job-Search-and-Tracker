@@ -23,6 +23,8 @@ export async function GET() {
     "referrals.csv": sql`select r.*, c.name as company from referrals r left join jobs j on j.id = r.job_id left join companies c on c.id = j.company_id order by r.created_at`,
     "emails.csv": sql`select * from emails order by received_at`,
     "events.csv": sql`select * from events order by created_at`,
+    "scrape_runs.csv": sql`select * from scrape_runs order by started_at`,
+    "treg_spend.csv": sql`select id, at, account, workstream, endpoint, http_status, charge_usd, outcome, run_id, source from treg_spend order by at`,
     "resumes.csv": sql`select id, job_id, label, filename, base_score, tailored_score, reviewer_decision, report, is_current, created_at from resumes order by created_at`,
   };
   for (const [name, q] of Object.entries(tables)) zip.file(name, toCsv((await q) as unknown as Record<string, unknown>[]));

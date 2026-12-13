@@ -3,6 +3,7 @@ import { ArrowUpRight, FileDown, Info, Mail, MapPin, ShieldAlert, Star } from "l
 import { STAGES, verifyReasons } from "@/lib/stages";
 import type { JobRow } from "./useJobs";
 import { ReferralButton } from "./ReferralPopover";
+import { EvidenceChips } from "./Evidence";
 import { Button, cx, MatchPill, PlatformBadge, relDay, stageSelectCls, todayIST } from "./ui-extra";
 
 type Props = {
@@ -68,7 +69,7 @@ function FollowUp({ job, onPatch }: { job: JobRow; onPatch: Props["onPatch"] }) 
 }
 
 function CompanyCell({ job }: { job: JobRow }) {
-  const checks = verifyReasons(job.title, job.stage);
+  const checks = verifyReasons(job.title, job.stage, job.verify_reasons);
   return (
     <div className="min-w-0">
       <div className="flex items-center gap-1.5">
@@ -78,6 +79,7 @@ function CompanyCell({ job }: { job: JobRow }) {
         {job.is_open === false && <span className="rounded bg-zinc-100 px-1 text-[10px] font-semibold text-zinc-500">CLOSED</span>}
       </div>
       <p className="text-sm text-slate-600 truncate" title={job.title}>{job.title}</p>
+      <EvidenceChips job={job} className="mt-1" />
       {checks.length > 0 && (
         <div className="mt-1 flex flex-wrap gap-1">
           {checks.map((c) => (

@@ -17,6 +17,13 @@ export async function GET() {
     select coalesce((select json_agg(recent order by received_at desc nulls last,created_at desc) from recent),'[]') as messages,
       (select count(*)::int from visible where category='action' and done_at is null) as action_count,
       (select count(*)::int from visible where triage_state='pending') as pending,
-      (select value from meta where key='gmail_last_sync') as last_sync`;
-  return NextResponse.json({messages:inbox.messages,actionCount:inbox.action_count,pending:inbox.pending,lastSync:inbox.last_sync});
+      (select count(*)::int from visible v join emails e on e.id=v.id
+        where v.triage_state='failed' and nullif(btrim(e.body_text),'') is not null) as retryable,
+      (select value from meta where key='gmail_last_sync') as last_sync,
+      exists(select 1 from meta where key='email_triage_heartbeat' and updated_at > now() - interval '70 seconds') as triage_online,
+      exists(select 1 from meta where key='email_triage_heartbeat' and value='reviewing' and updated_at > now() - interval '70 seconds') as reviewing`;
+  return NextResponse.json({
+    messages: inbox.messages, actionCount: inbox.action_count, pending: inbox.pending,
+    lastSync: inbox.last_sync, triageOnline: inbox.triage_online, retryable: inbox.retryable, reviewing: inbox.reviewing,
+  });
 }

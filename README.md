@@ -10,6 +10,7 @@ Built with **Next.js 15 · TypeScript · Tailwind CSS v4 · Supabase Postgres**,
 - **Board:** kanban with drag and drop between stages.
 - **Add job:** paste a link from any platform (LinkedIn, Naukri, Indeed, Wellfound, career sites…); the platform is auto-detected and duplicates are blocked.
 - **Export:** one ZIP with CSVs of every table and all resume PDFs.
+- **Settings → Job scraping:** pick Treg (default) or Bright Data for each job board, switch boards and extra sources on or off, and choose the Treg key. The dot scraper reads this (`app_settings.scraper`) at the start of every run and writes Bright Data status and Treg balances back (`app_settings.scraper_health`). A board set to Bright Data never switches to Treg on its own; if Bright Data is down it is skipped and reported. The Sources page labels each board with its current provider.
 - Nothing is hard-deleted (archive + restore), and every change is written to the timeline.
 
 ## Environment variables

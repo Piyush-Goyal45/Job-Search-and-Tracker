@@ -75,7 +75,7 @@ flowchart LR
 ### 2b. The dashboard (on Vercel)
 
 - **What it is:** a Next.js website. One project holds both the **pages** you see and the **backend** (small programs that run on the server and talk to the database).
-- **What it does:** the job table, the board, the inbox, Sources, Settings. Its backend also answers the extension (`/api/autofill/...` addresses).
+- **What it does:** the job table, the board, the inbox, Settings. Its backend also answers the extension (`/api/autofill/...` addresses).
 - **Example:** you drag a card to "Interview" → the page asks the backend → the backend updates the row in the database.
 - **Why Vercel:** free, connects to GitHub, and every change you merge into `main` goes live automatically. It runs the backend only when a request comes in ("serverless"), which is why long-running work (the helper) cannot live there.
 - **Files:** `src/app/...` (pages and `api` routes), `src/components/...` (screens), `src/lib/...` (shared logic).
@@ -96,10 +96,6 @@ flowchart LR
 ### 2e. Gmail (optional, not set up yet)
 
 - The dashboard can read your job emails **read-only** when you press "Check Gmail", to notice recruiter replies, interview invites and rejections and move the job's stage. It needs a Google "app password". It never sends or deletes mail.
-
-### 2f. Vishal's scraper settings (Settings → Job scraping)
-
-- Vishal's code lets you choose, per job board (LinkedIn, Naukri, Indeed…), whether jobs are fetched through **Treg** or **Bright Data**, and turn extra sources on or off (company job boards, Himalayas remote jobs, Gmail alerts…). The scraper reads these choices at the start of each run. On Vishal's side the scraper runs on his own computer; on yours, I will be the scraper when you ask me to fetch jobs.
 
 ---
 
@@ -126,6 +122,8 @@ flowchart TB
 | Owner login | Everything | `.env.local` on your laptop only | Used by me for migrations. **Never** goes to Vercel |
 | `DOT_QUEUE_SECRET` | Locks the questions in the queue | Vercel **and** `worker/.env.dot` (same value) | Questions sit in the database encrypted; only the dashboard and helper can read them |
 | `SETTINGS_SECRET` | Locks saved API keys in Settings | Vercel | Not used now (we use no API keys) |
+
+The two limited database logins (`company_records_app`, `dot_queue_worker`) were created directly in your Supabase database during setup; the repo does not contain the SQL that made them.
 
 **The three files on your laptop** (all ignored by git, so they never reach GitHub):
 
@@ -363,9 +361,8 @@ erDiagram
 | `emails` | a job email from Gmail | "Interview invitation", linked to its job |
 | `events` | one change, never deleted | "stage changed saved → applied, by extension" |
 | `answers` | an answer you or the AI gave | "Do you have a valid passport?" → "Yes" (yours) |
-| `app_settings` | one setting | your profile, AI choice, extension tokens, scraper choices |
+| `app_settings` | one setting | your profile, AI choice, extension tokens |
 | `dot_answer_queue` | one waiting AI question (deleted after) | encrypted ticket |
-| `scrape_runs` / `treg_spend` | a job-fetch run and what it cost | for the Sources page |
 | `form_captures` | the shape of a form that misbehaved (labels only, never your answers) | for fixing the extension |
 
 **Nothing is hard-deleted.** "Archive" hides a job; every change writes an event.
@@ -398,17 +395,17 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  L["Code on your laptop"] -- "commit on a branch<br/>e.g. extension-save-job" --> BR["Branch on GitHub"]
+  L["Code on your laptop"] -- "commit on a branch<br/>e.g. piyush-changes" --> BR["Branch on GitHub"]
   BR -- "tested → merge" --> M["main on GitHub"]
   M -- "Vercel watches main<br/>(after we connect it)" --> V["Live dashboard"]
-  U["Vishal's repo (upstream)"] -- "his new work,<br/>merged separately" --> M
+  U["Vishal's repo (upstream)"] -. "only if you decide<br/>to bring something in" .-> M
 ```
 
 | Word | Meaning here |
 |---|---|
 | **Repo** | The project folder with its full history, on GitHub: `Piyush-Goyal45/Job-Search-and-Tracker` |
-| **Upstream** | Vishal's original repo. We pull his improvements in as their own merges |
-| **Branch** | A side copy for one change. Your work so far: `mumbai-windows-helper`, `secure-db-connections`, `extension-save-job`, `helper-autostart` |
+| **Upstream** | Vishal's original repo, which yours was forked from. Nothing of his newer work is merged unless you decide to |
+| **Branch** | A side copy for one piece of work. All our changes so far are on `piyush-changes`, merged into `main` once; each change inside it is its own commit |
 | **Merge into main** | Accept the branch: `main` is the version that goes live |
 | **Deploy** | Vercel copies `main`, builds it, and puts it online at your address. Happens only when you say "let's deploy" |
 | **Environment variables** | Settings and secrets the code reads at run time (passwords, database login). They live in Vercel, never in GitHub |
@@ -465,7 +462,7 @@ flowchart LR
 | Fewer wrong fills | Fill your profile completely, including the remote section | a one-time 20 minutes |
 | A steadier job feed | Job fetching with Bright Data (when you give me the key), plus free company job boards | Bright Data credits; I will measure the cost per job first |
 | Safety | Keep the owner login off Vercel; revoke an extension token you no longer use (Settings) | none |
-| Staying in sync with Vishal | Merge his updates regularly, small and often | conflicts grow if we wait long |
+| Using Vishal's newer work | Decide feature by feature and merge it on purpose | each merge can conflict with our changes |
 
 ---
 

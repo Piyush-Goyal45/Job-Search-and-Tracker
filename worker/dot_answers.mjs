@@ -45,7 +45,12 @@ async function main() {
   let lastError = 0;
   let stopping = false;
   for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => { stopping = true; });
+  // Applying window: DOT_STOP_AT (a time) makes the helper finish its current question and exit at that time.
+  const stopAt = process.env.DOT_STOP_AT ? Date.parse(process.env.DOT_STOP_AT) : NaN;
+  if (process.env.DOT_STOP_AT && Number.isNaN(stopAt)) throw new Error("DOT_STOP_AT is not a valid time");
+  if (!Number.isNaN(stopAt)) console.log(`helper running until ${new Date(stopAt).toLocaleString()}`);
   while (!stopping) {
+    if (!Number.isNaN(stopAt) && Date.now() >= stopAt) { console.log("applying window over: helper stopped"); break; }
     try {
       if (Date.now() - lastCleanup > 30_000) {
         await db`delete from ${queue} where expires_at <= now()`;

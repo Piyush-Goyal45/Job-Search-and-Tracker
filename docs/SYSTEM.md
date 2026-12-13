@@ -90,7 +90,7 @@ flowchart LR
 
 - **What it is:** `worker/dot_answers.mjs`, a small Node.js program that runs in the background.
 - **What it does:** every second it checks one table, the **question queue**. When a question is waiting, it asks Claude Code and writes the answer back.
-- **How it starts:** a Windows scheduled task, **"Job Tracker Helper"**, starts it with no window when you log in, and restarts it 5 seconds after it stops. Log: `%LOCALAPPDATA%\JobTrackerHelper\helper.log`.
+- **How it starts:** only when you decide, for your applying window. `start-helper-session.ps1 -Hours 4` starts it with no window, and it **stops by itself** when the time is up (if it crashes in the meantime it restarts). `stop-helper-session.ps1` stops it early; `helper-status.ps1` tells you whether it is running and until when. It never starts on its own at log-in. Log: `%LOCALAPPDATA%\JobTrackerHelper\helper.log`.
 - **Why it exists:** the dashboard on Vercel cannot use your Claude account. Only Claude Code on your laptop can. The helper is the bridge.
 
 ### 2e. Gmail (optional, not set up yet)

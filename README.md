@@ -36,8 +36,8 @@ The extension's written questions are answered by Claude Code on your laptop, th
 
 1. Create `worker/.env.dot` (git-ignored) with `DOT_QUEUE_SCHEMA=public`, `DOT_QUEUE_DATABASE_URL` (the `dot_queue_worker` login, which can only touch the queue table) and `DOT_QUEUE_SECRET` (the same value as in Vercel).
 2. `node worker/dot_answers.mjs --smoke` checks that Claude Code answers on this machine.
-3. `powershell -ExecutionPolicy Bypass -File worker/windows/install-helper.ps1` adds the **Job Tracker Helper** scheduled task: it starts the helper with no window when you log on and restarts it 5 s after any exit. No admin rights needed. Log: `%LOCALAPPDATA%\JobTrackerHelper\helper.log`.
-4. `worker/windows/uninstall-helper.ps1` stops it and removes the task.
+3. **Applying window (the normal way):** `powershell -ExecutionPolicy Bypass -File worker/windows/start-helper-session.ps1 -Hours 4` starts the helper hidden and it **stops by itself** when the time is up (it finishes a question in progress first). `stop-helper-session.ps1` stops it early; `helper-status.ps1` says whether it is running and until when. Log: `%LOCALAPPDATA%\JobTrackerHelper\helper.log`.
+4. Optional, not used now: `install-helper.ps1` adds a scheduled task that starts the helper at every log-on (`uninstall-helper.ps1` removes it). On this laptop the task is installed but switched off.
 
 If answers stop arriving, check the log; if Claude Code's sign-in expired, run `claude` once in a terminal and sign in again.
 

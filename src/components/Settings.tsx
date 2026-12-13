@@ -19,6 +19,8 @@ const GROUPS: { title: string; fields: [string, string, ("area" | "check")?][] }
   { title: "Standard answers", fields: [["notice_period", "Notice period"], ["earliest_joining", "Earliest joining"], ["current_ctc", "Current CTC (INR/year)"], ["expected_ctc", "Expected CTC (INR/year)"],
     ["expected_ctc_only_when_asked", "Give expected CTC only when a form asks for it", "check"], ["relocation", "Relocation"], ["work_authorization", "Work authorization"], ["needs_sponsorship", "Needs visa sponsorship"],
     ["gender", "Gender"], ["disability", "Disability"], ["why_change", "Why I'm looking to change jobs", "area"], ["extra_notes", "Other facts the AI may use", "area"]] },
+  { title: "Remote jobs abroad", fields: [["remote_expected_salary", "Expected pay for remote roles (e.g. USD 30,000/year or USD 15/hour)"], ["remote_engagement", "How I can be hired (e.g. contractor, or employee via an EOR like Deel)"],
+    ["remote_timezone", "Working hours overlap (e.g. IST, can overlap 4 hours with US Eastern)"], ["remote_notes", "Other remote facts (equipment, internet backup, start date)", "area"]] },
 ];
 const DOT_MODELS: Record<string, string[]> = {
   "dot-claude": ["haiku", "sonnet", "opus"],

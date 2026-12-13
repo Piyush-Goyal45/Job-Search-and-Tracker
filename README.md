@@ -30,6 +30,17 @@ npm run dev
 ## Database
 `db/schema.sql` is idempotent. `worker/seed.py <schema>` applies it and seeds data.
 
+## Laptop answer helper (Windows)
+
+The extension's written questions are answered by Claude Code on your laptop, through the `dot_answer_queue` table: the dashboard writes an encrypted question, the helper picks it up within a second, runs `claude -p` with Haiku (no tools, no settings, an empty temp folder) and writes the answer back. Questions answered before are reused from the `answers` table without asking Claude.
+
+1. Create `worker/.env.dot` (git-ignored) with `DOT_QUEUE_SCHEMA=public`, `DOT_QUEUE_DATABASE_URL` (the `dot_queue_worker` login, which can only touch the queue table) and `DOT_QUEUE_SECRET` (the same value as in Vercel).
+2. `node worker/dot_answers.mjs --smoke` checks that Claude Code answers on this machine.
+3. `powershell -ExecutionPolicy Bypass -File worker/windows/install-helper.ps1` adds the **Job Tracker Helper** scheduled task: it starts the helper with no window when you log on and restarts it 5 s after any exit. No admin rights needed. Log: `%LOCALAPPDATA%\JobTrackerHelper\helper.log`.
+4. `worker/windows/uninstall-helper.ps1` stops it and removes the task.
+
+If answers stop arriving, check the log; if Claude Code's sign-in expired, run `claude` once in a terminal and sign in again.
+
 ## Tests
 ```bash
 npm run build

@@ -74,3 +74,47 @@ test("salary fields in USD or per hour get the remote expectation, never rupees;
   expect(r.inr).toContain("₹12,00,000");
   expect(r.emptyRemote).toBeUndefined();
 });
+
+/* LinkedIn: logged-in pages have no job data, so the job id comes from the address and the details from LinkedIn's public job page. */
+test("LinkedIn: the job id is read from search results, job pages, slugs and collections", async ({ page }) => {
+  await page.setContent("<html></html>");
+  await page.addScriptTag({ content: core });
+  const ids = await page.evaluate(() => [
+    "https://www.linkedin.com/jobs/search-results/?currentJobId=4499969413&eBP=NON_CHARGEABLE_CHANNEL&keywords=AI",
+    "https://www.linkedin.com/jobs/view/4499969413/?trackingId=abc",
+    "https://in.linkedin.com/jobs/view/genai-engineer-at-exl-4499969413",
+    "https://www.linkedin.com/jobs/collections/recommended/?currentJobId=4446571705",
+    "https://www.linkedin.com/jobs/search/?keywords=AI",
+    "https://www.naukri.com/job-listings-ai-engineer-141224001234",
+  ].map((u) => (window as any).DotCore.linkedinJobId(new URL(u))));
+  expect(ids).toEqual(["4499969413", "4499969413", "4499969413", "4446571705", "", ""]);
+});
+
+test("LinkedIn: title, company, location, criteria and description come from the public job page", async ({ page }) => {
+  // Made-up job in the shape of LinkedIn's /jobs-guest/jobs/api/jobPosting/<id> page.
+  const guest = `<section class="top-card-layout"><h2 class="top-card-layout__title topcard__title">
+      GenAI Engineer
+    </h2><h4><span class="topcard__flavor"><a class="topcard__org-name-link" href="https://www.linkedin.com/company/acme">
+      Acme Analytics
+    </a></span><span class="topcard__flavor topcard__flavor--bullet">
+      Gurugram, Haryana, India
+    </span></h4><span class="posted-time-ago__text">2 days ago</span><figcaption class="num-applicants__caption">138 applicants</figcaption></section>
+    <div class="show-more-less-html__markup"><p>Build <strong>LLM agents</strong>.</p><ul><li>Python</li><li>RAG</li></ul></div>
+    <ul class="description__job-criteria-list"><li class="description__job-criteria-item"><h3>Seniority level</h3><span class="description__job-criteria-text">Associate</span></li>
+    <li class="description__job-criteria-item"><h3>Employment type</h3><span class="description__job-criteria-text">Full-time</span></li></ul>`;
+  await page.setContent("<html></html>");
+  await page.addScriptTag({ content: core });
+  const j = await page.evaluate((h) => (window as any).DotCore.parseLinkedInGuest(h, "4499969413"), guest);
+  expect(j).toMatchObject({ found: "linkedin", url: "https://www.linkedin.com/jobs/view/4499969413", title: "GenAI Engineer", company: "Acme Analytics",
+    location: "Gurugram, Haryana, India", remote: false, employment_type: "Full-time", seniority: "Associate", applicants: "138 applicants" });
+  expect(j.posted).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(j.jd_text).toContain("Build LLM agents.");
+  expect(j.jd_text).toContain("• Python");
+});
+
+test("LinkedIn page fallback keeps the standard job link, not the search address", async ({ page }) => {
+  await page.setContent(`<html><head><title>AI | LinkedIn</title></head><body></body></html>`);
+  await page.addScriptTag({ content: core });
+  const j = await page.evaluate(() => (window as any).DotCore.readJob(document, new URL("https://www.linkedin.com/jobs/search-results/?currentJobId=4499969413&keywords=AI")));
+  expect(j.url).toBe("https://www.linkedin.com/jobs/view/4499969413");
+});

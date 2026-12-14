@@ -8,6 +8,37 @@
   const S = { started: false, items: [], processed: new WeakSet(), touched: new WeakSet(), setBy: new WeakMap(), observer: null, timer: null, profile: null, jobId: null, frameId: null, busy: false, resume: null, fixedOnly: false };
   globalThis.__dotApply = S;
 
+  // LinkedIn shows a list and one job beside it, and the address changes as you click jobs without loading a new page.
+  // While the panel is open, follow that: when the job id changes, look the new job up in the dashboard.
+  let watchedJob = "", watchTimer = null;
+  function watchLinkedInJob() {
+    if (!isTop || watchTimer || !C.linkedinJobId()) return;
+    watchedJob = C.linkedinJobId();
+    watchTimer = setInterval(async () => {
+      if (!Panel.host?.isConnected) { clearInterval(watchTimer); watchTimer = null; return; }
+      const id = C.linkedinJobId();
+      if (!id || id === watchedJob) return;
+      watchedJob = id;
+      await send({ cmd: "rematch", url: location.href });
+      await Panel.refresh();
+    }, 1500);
+  }
+
+  /**
+   * The posting on this page. On LinkedIn the logged-in page has no job data and changes its layout often, so the job is read
+   * from LinkedIn's public page for the same job id (same site, no login needed); if that fails, from the page itself.
+   */
+  async function readJobNow() {
+    const id = C.linkedinJobId();
+    if (id) {
+      try {
+        const r = await fetch(`/jobs-guest/jobs/api/jobPosting/${id}`, { credentials: "omit" });
+        if (r.ok) { const j = C.parseLinkedInGuest(await r.text(), id); if (j.title && j.company) return j; }
+      } catch { /* fall back to reading the page */ }
+    }
+    return C.readJob();
+  }
+
   const send = (msg) => new Promise((resolve) => {
     const finish = (response) => { clearTimeout(timer); resolve(response); };
     const timer = setTimeout(() => finish({ ok: false, error: "No response from the extension. Try again." }), 70_000);
@@ -263,7 +294,7 @@
 
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     (async () => {
-      if (msg.cmd === "open") { if (isTop) await Panel.mount(); trackEdits(true); reply({ ok: true }); return; }   // panel only: nothing is filled until you press Start
+      if (msg.cmd === "open") { if (isTop) { const fresh = !Panel.host?.isConnected; await Panel.mount(); if (!fresh) await Panel.refresh(); watchLinkedInJob(); } trackEdits(true); reply({ ok: true }); return; }   // panel only: nothing is filled until you press Start
       if (msg.cmd === "start") { if (isTop) await Panel.mount(); await start(msg); reply({ ok: true }); return; }
       if (msg.cmd === "job") { S.jobId = msg.jobId; S.resume = null; reply({ ok: true }); return; }
       if (msg.cmd === "remember") { const answers = typedAnswers(); if (answers.length) await send({ cmd: "remember", jobId: msg.jobId, url: msg.url, answers }); reply({ ok: true }); return; }
@@ -299,7 +330,7 @@
       $(".capture").onclick = async () => { const r = await send({ cmd: "capture" }); this.toast(r?.ok ? `Form sent to dot (${r.count} fields). Thanks!` : r?.error || "Capture failed"); };
       $(".applied").onclick = async () => {
         if (!this.session?.jobId) {
-          const job = C.readJob();
+          const job = await readJobNow();
           if (!job.title || !job.company) { this.toast("This job isn't in your dashboard yet. Press Save this job, check the details, then Mark applied."); this.showSave(job); return; }
           if (!confirm(`This job isn't in your dashboard yet.\n\nSave “${job.company} — ${job.title}” and mark it Applied? Only do this after you have submitted the application.`)) return;
           const saved = await send({ cmd: "saveJob", job: this.payload(job) });
@@ -314,6 +345,7 @@
       this.renderJob();
     },
     remove() { this.host?.remove(); this.host = null; },
+    async refresh() { if (!this.root) return; this.session = await send({ cmd: "session" }); this.renderJob(); },
     error(t) { this.mount().then(() => { this.root.querySelector(".err").textContent = t; }); },
     toast(t) { const e = this.root.querySelector(".err"); e.textContent = t; e.classList.add("ok"); setTimeout(() => { e.textContent = ""; e.classList.remove("ok"); }, 4000); },
     renderJob() {
@@ -330,7 +362,7 @@
         const r = await send({ cmd: "search", q }); this.session.matches = r?.matches || []; this.renderJob();
         if (!r?.matches?.length) this.toast("No matching job in the dashboard");
       };
-      box.querySelector(".savejob")?.addEventListener("click", () => this.showSave(C.readJob()));
+      box.querySelector(".savejob")?.addEventListener("click", async () => this.showSave(await readJobNow()));
       this.root.querySelector(".plat").textContent = C.platform();
     },
     /** The posting as read from the page, for you to check before it goes to the dashboard. */
@@ -338,7 +370,7 @@
       const f = this.root.querySelector(".saveform"); if (!f) return;
       this.draftJob = job;
       f.hidden = false;
-      f.innerHTML = `<small>${job.found === "structured" ? "Read from the page's job data." : "Read from the page heading: check these."} ${job.jd_text ? `Description: ${job.jd_text.length.toLocaleString()} characters.` : "No description found."}</small>
+      f.innerHTML = `<small>${job.found === "structured" ? "Read from the page's job data." : job.found === "linkedin" ? "Read from LinkedIn's job page." : "Read from the page heading: check these."} ${job.jd_text ? `Description: ${job.jd_text.length.toLocaleString()} characters.` : "No description found."}</small>
         <label>Title <input class="t" value="${esc(job.title)}"></label><label>Company <input class="c" value="${esc(job.company)}"></label>
         <label>Location <input class="l" value="${esc(job.location)}" placeholder="${job.remote ? "Remote" : "City"}"></label>
         ${job.salary ? `<small>Salary: ${esc(job.salary)}</small>` : ""}<button class="dosave primary">Save to dashboard</button>`;

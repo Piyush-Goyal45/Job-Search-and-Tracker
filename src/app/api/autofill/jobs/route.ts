@@ -3,7 +3,7 @@ import { z } from "zod";
 import { sql } from "@/lib/db";
 import { autofillAuth } from "@/lib/autofill-auth";
 import { logEvent } from "@/lib/queries";
-import { detectPlatform, normalizeUrl, normCompany } from "@/lib/stages";
+import { detectPlatform, normalizeUrl, normCompany, siteJobId } from "@/lib/stages";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ const S = z.object({
   salary: z.string().trim().max(300).optional(),
   posted: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
   jd_text: z.string().max(60000).optional(),
-  found: z.enum(["structured", "page"]).optional(),
+  found: z.enum(["structured", "page", "linkedin"]).optional(),
 });
 
 /**
@@ -31,8 +31,10 @@ export async function POST(req: Request) {
   const d = p.data;
   let url: string;
   try { url = normalizeUrl(d.url); } catch { return NextResponse.json({ error: "Invalid job link" }, { status: 400 }); }
+  const sj = siteJobId(url);
   const [dup] = await sql`select j.id, j.title, c.name as company, j.stage, j.platform from jobs j left join companies c on c.id = j.company_id
-    where j.url = ${url} or j.apply_url = ${url} limit 1`;
+    where j.url = ${url} or j.apply_url = ${url} or (${sj?.id ?? null}::text is not null and j.platform = ${sj?.platform ?? ""} and j.external_id = ${sj?.id ?? null})
+    order by j.updated_at desc limit 1`;
   if (dup) {
     if (d.jd_text) await sql`update jobs set jd_text = ${d.jd_text}, updated_at = now() where id = ${dup.id} and coalesce(jd_text, '') = ''`;
     return NextResponse.json({ job: dup, created: false });
@@ -40,8 +42,8 @@ export async function POST(req: Request) {
   const [co] = await sql`insert into companies (name, name_norm) values (${d.company}, ${normCompany(d.company) || d.company.toLowerCase()})
     on conflict (name_norm) do update set name = companies.name returning id`;
   const platform = detectPlatform(url);
-  const [job] = await sql`insert into jobs (company_id, title, platform, url, apply_url, location, work_mode, salary_text, salary_source_url, posted_at, jd_text, stage, created_by)
-    values (${co.id}, ${d.title}, ${platform}, ${url}, ${url}, ${d.location || null}, ${d.remote ? "Remote" : null},
+  const [job] = await sql`insert into jobs (company_id, title, platform, url, apply_url, external_id, location, work_mode, salary_text, salary_source_url, posted_at, jd_text, stage, created_by)
+    values (${co.id}, ${d.title}, ${platform}, ${url}, ${url}, ${sj?.id ?? null}, ${d.location || null}, ${d.remote ? "Remote" : null},
             ${d.salary || null}, ${d.salary ? url : null}, ${d.posted || null}, ${d.jd_text || null}, 'saved', 'you')
     returning id, title, stage, platform`;
   await logEvent(job.id, "created", { source: "saved from the extension", read_from: d.found ?? null }, "extension");

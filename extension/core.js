@@ -1088,6 +1088,36 @@
   }
   const DESC_SELECTORS = [".jobs-description__content", ".jobs-box__html-content", ".show-more-less-html__markup", "[class*='job-desc']", "[class*='jobDesc']", "[class*='job_description']",
     "[class*='JobDescription']", "[class*='description__text']", "#jobDescriptionText", ".job-description", "[data-testid*='description']", "[class*='posting-page'] .section-wrapper", "article", "main"];
+  /** LinkedIn's job id from any page that shows one job: /jobs/view/<id>, /jobs/view/<slug>-<id>, or ?currentJobId=<id>. */
+  function linkedinJobId(loc = location) {
+    if (!/(^|\.)linkedin\.com$/i.test(loc.hostname)) return "";
+    const id = loc.pathname.match(/\/jobs\/view\/(?:[^/]*?-)?(\d{6,})(?:\/|$)/)?.[1] || new URLSearchParams(loc.search).get("currentJobId") || "";
+    return /^\d{6,}$/.test(id) ? id : "";
+  }
+  const linkedinJobUrl = (id) => `https://www.linkedin.com/jobs/view/${id}`;
+
+  /**
+   * Logged-in LinkedIn pages carry no job data and change their class names often, so the extension reads LinkedIn's public
+   * job page for the same id instead (/jobs-guest/jobs/api/jobPosting/<id>), whose layout is stable.
+   */
+  function parseLinkedInGuest(html, id) {
+    const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+    const txt = (sel) => squash(doc.querySelector(sel)?.textContent);
+    const title = txt(".topcard__title, h2.top-card-layout__title, h1");
+    const company = txt(".topcard__org-name-link, .topcard__flavor a, .top-card-layout__second-subline a");
+    const location = txt(".topcard__flavor--bullet");
+    const criteria = [...doc.querySelectorAll(".description__job-criteria-item")].map((li) => [squash(li.querySelector("h3")?.textContent).toLowerCase(), squash(li.querySelector(".description__job-criteria-text")?.textContent)]);
+    const crit = (k) => criteria.find(([h]) => h.includes(k))?.[1] || "";
+    const descEl = doc.querySelector(".show-more-less-html__markup, .description__text");
+    const ago = txt(".posted-time-ago__text"); const n = Number(ago.match(/\d+/)?.[0] || 0);
+    const unit = /minute|hour/.test(ago) ? 0 : /day/.test(ago) ? n : /week/.test(ago) ? n * 7 : /month/.test(ago) ? n * 30 : null;
+    const posted = unit == null ? "" : new Date(Date.now() - unit * 864e5).toISOString().slice(0, 10);
+    return { found: "linkedin", url: linkedinJobUrl(id), platform: "linkedin", title: title.slice(0, 300), company: company.slice(0, 200), location: location.slice(0, 200),
+      remote: /\bremote\b/i.test(location), applicant_locations: [], salary: txt(".salary, .compensation__salary"), employment_type: crit("employment"),
+      seniority: crit("seniority"), posted, applicants: txt(".num-applicants__caption, .num-applicants__figure"),
+      jd_text: descEl ? htmlToText(descEl.innerHTML, doc).slice(0, 60000) : "" };
+  }
+
   function readJob(doc = document, loc = location) {
     const jp = jobPostings(doc)[0];
     const meta = (n) => doc.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.content?.trim() || "";
@@ -1104,9 +1134,10 @@
     for (const sel of DESC_SELECTORS) { const el = doc.querySelector(sel); const t = squash(el?.innerText ?? el?.textContent); if (t.length > 300) { jd = t; break; } }
     const company = squash(doc.querySelector(".job-details-jobs-unified-top-card__company-name, .topcard__org-name-link, [class*='comp-name'], [class*='companyName'], [data-company-name]")?.textContent)
       || squash(meta("og:site_name"));
-    return { found: "page", url: loc.href, platform: platform(loc), title: title.slice(0, 300), company: company.slice(0, 200), location: "",
+    const lid = linkedinJobId(loc);
+    return { found: "page", url: lid ? linkedinJobUrl(lid) : loc.href, platform: platform(loc), title: title.slice(0, 300), company: company.slice(0, 200), location: "",
       remote: /\bremote\b/i.test(title + " " + jd.slice(0, 2000)), applicant_locations: [], salary: "", employment_type: "", posted: "", jd_text: jd.slice(0, 60000) };
   }
 
-  globalThis.DotCore = { norm, clean, dedupe, platform, formRoot, labelFor, scan, classify, valueFor, matchOption, phoneParts, plan, apply, questionsFor, questionFor, canAsk, questionText, capture, setFile, peekOptions, sleep, visible, textOf, readJob };
+  globalThis.DotCore = { linkedinJobId, linkedinJobUrl, parseLinkedInGuest, norm, clean, dedupe, platform, formRoot, labelFor, scan, classify, valueFor, matchOption, phoneParts, plan, apply, questionsFor, questionFor, canAsk, questionText, capture, setFile, peekOptions, sleep, visible, textOf, readJob };
 })();

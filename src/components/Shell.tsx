@@ -4,7 +4,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Briefcase, CircleHelp, Download, Inbox, MessageCircle, KanbanSquare, LayoutDashboard, LogOut, Plus, Settings } from "lucide-react";
 import { STAGES } from "@/lib/stages";
-import { triggerGmailSync, triggerInitialReloadSync } from "@/lib/gmail-sync-client";
 import { Modal } from "./Modal";
 import { ThemeToggle } from "./ThemeToggle";
 import { Button, cx } from "./ui";
@@ -26,9 +25,9 @@ export function Shell({ children, onAdd, slackThread, fullHeight = false }: { ch
   };
   const path = usePathname();
   const [ready, setReady] = useState(false);
+  // Gmail is read only when you press "Check Gmail" in the Inbox: never on page load, refresh or navigation.
   useEffect(() => {
     setReady(true);
-    triggerInitialReloadSync();
   }, []);
   async function logout() {
     await fetch("/api/logout", { method: "POST" });
@@ -51,7 +50,6 @@ export function Shell({ children, onAdd, slackThread, fullHeight = false }: { ch
           <nav className="flex min-w-0 items-center gap-0.5 sm:gap-1">
             {nav.map((n) => (
               <Link key={n.href} href={n.href}
-                onClick={n.href === "/inbox" ? () => { triggerGmailSync({ reason: "inbox", force: true }); } : undefined}
                 aria-label={n.label} title={n.label}
                 className={cx("inline-flex items-center gap-1.5 rounded-lg px-2 sm:px-3 py-1.5 text-sm font-medium",
                   path === n.href ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100")}>

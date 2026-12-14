@@ -94,8 +94,7 @@ export function InboxPage({ initial, slackThread, gmailAccount }: { initial: Job
         }
       }
     });
-    triggerGmailSync({ reason: "inbox" });
-    return unsub;
+    return unsub;   // no automatic check: Gmail is read only when you press Check Gmail
   }, [refresh, reload]);
   // While dot is still reading some emails, pick up its verdicts without a reload.
   useEffect(() => { if (!data?.pending) return; const t=setTimeout(()=>{ refresh().catch(()=>{}); },8000); return ()=>clearTimeout(t); },[data,refresh]);

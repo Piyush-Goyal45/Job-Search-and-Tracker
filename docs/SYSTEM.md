@@ -370,6 +370,8 @@ erDiagram
 
 **Free-tier limits worth knowing:** about 500 MB of storage (thousands of jobs; resume PDFs are the big items), and Supabase pauses a free project after about a week with no use. Daily use keeps it awake; if it ever pauses, you press "Restore" in Supabase.
 
+**Backups: the free plan has none, so your laptop keeps them.** Every Sunday at 8 PM a scheduled task ("Job Tracker Backup") copies all your tables, resume PDFs included, into one file in `D:\JobTrackerBackups`. The newest 8 weeks are kept. If the laptop is off on Sunday, it runs the next time you turn it on. To get data back, the copy is restored with `pg_restore` (steps in the README). The copies hold your personal data, so they stay on the laptop, never in GitHub.
+
 ---
 
 ## 12. Encryption: what "data in transit" means

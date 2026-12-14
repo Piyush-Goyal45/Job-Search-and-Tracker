@@ -41,6 +41,16 @@ The extension's written questions are answered by Claude Code on your laptop, th
 
 If answers stop arriving, check the log; if Claude Code's sign-in expired, run `claude` once in a terminal and sign in again.
 
+## Weekly backup (Windows)
+
+Supabase's free plan keeps no backups, so the laptop keeps its own.
+- `worker/windows/backup-db.ps1` copies the whole `public` schema (all tables, including resume PDFs) into one file in `D:\JobTrackerBackups\job-tracker-<date>.dump`, using `pg_dump` and `OWNER_DATABASE_URL` from `.env.local` (through Supabase's session pooler, port 5432). It keeps the newest 8 copies. Log: `D:\JobTrackerBackups\backup.log`.
+- `install-backup.ps1` adds the "Job Tracker Backup" scheduled task: every Sunday at 8 PM, or at the next start if the laptop was off. `uninstall-backup.ps1` removes it and keeps the files.
+- Run it by hand any time: `powershell -ExecutionPolicy Bypass -File worker/windows/backup-db.ps1`.
+- **Check a copy:** `pg_restore --list <file>` lists what is inside.
+- **Restore** (replaces tables with the copy; use the owner login): `pg_restore --dbname="<OWNER_DATABASE_URL with :5432>" --clean --if-exists --no-owner --no-privileges <file>`. To look without touching live data, restore into a local PostgreSQL database instead.
+- The copies hold your personal data: keep them off public folders and never put them in the repo.
+
 ## Tests
 ```bash
 npm run build

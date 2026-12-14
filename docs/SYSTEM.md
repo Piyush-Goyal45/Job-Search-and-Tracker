@@ -185,7 +185,12 @@ sequenceDiagram
 
 **Why no AI here:** reading that block is exact, instant and free. AI would cost usage and could invent things.
 
-**Duplicates:** the same link is never saved twice; saving again just says "Already in your dashboard".
+**LinkedIn is different:** when you're logged in, LinkedIn's pages carry no data block, and their layout changes often. So the extension takes the **job id** from the address (`currentJobId=…` on search pages, or `/jobs/view/…`) and reads LinkedIn's **public page for that job**, which has a stable layout: title, company, location, posted date, applicants and description. LinkedIn keeps one tab while you click through its list, so while the panel is open it notices when the job id changes and looks the new job up.
+
+**Duplicates: one standard link per job.** LinkedIn and Indeed show the same job under many addresses (search page, recommendations, shared link). The dashboard stores every LinkedIn job as `linkedin.com/jobs/view/<id>` (Indeed: `viewjob?jk=<id>`) together with the job id, whether it came from the extension, from Add job, or from a Bright Data fetch. So:
+- a job is never saved twice, and saving again just says "Already in your dashboard";
+- opening a job you've already saved or applied to shows it straight away, with its stage;
+- **Mark applied** updates that job instead of adding a copy.
 
 ---
 

@@ -53,8 +53,31 @@ export function detectPlatform(url: string): string {
   }
 }
 
+/**
+ * The site's own job id, for sites where one job has many different links. LinkedIn: /jobs/view/<id>, /jobs/view/<slug>-<id>,
+ * or ?currentJobId=<id> on search, collections and recommended pages. Indeed: ?jk=<id> or ?vjk=<id>.
+ */
+export function siteJobId(raw: string | URL): { platform: "LinkedIn" | "Indeed"; id: string } | null {
+  let u: URL; try { u = typeof raw === "string" ? new URL(raw.trim()) : raw; } catch { return null; }
+  const h = u.hostname.toLowerCase();
+  if (/(^|\.)linkedin\.com$/.test(h)) {
+    const id = u.pathname.match(/\/jobs\/view\/(?:[^/]*?-)?(\d{6,})(?:\/|$)/)?.[1] ?? u.searchParams.get("currentJobId");
+    return id && /^\d{6,}$/.test(id) ? { platform: "LinkedIn", id } : null;
+  }
+  if (/(^|\.)indeed\.com$/.test(h)) {
+    const id = u.searchParams.get("jk") ?? u.searchParams.get("vjk");
+    return id && /^[0-9a-f]{8,}$/i.test(id) ? { platform: "Indeed", id } : null;
+  }
+  return null;
+}
+
 export function normalizeUrl(raw: string): string {
   const u = new URL(raw.trim());
+  // One standard link per job, however it was opened (search page, recommendations, a shared link...), so a job saved from the
+  // extension, added by hand or fetched by Bright Data is always recognised as the same job.
+  const sj = siteJobId(u);
+  if (sj?.platform === "LinkedIn") return `https://www.linkedin.com/jobs/view/${sj.id}`;
+  if (sj?.platform === "Indeed") return `https://${u.hostname.toLowerCase()}/viewjob?jk=${sj.id}`;
   [...u.searchParams.keys()].forEach((k) => {
     if (/^(utm_|trk|refId|trackingId|lipi|ref|src|source)/i.test(k)) u.searchParams.delete(k);
   });

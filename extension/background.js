@@ -16,6 +16,15 @@ async function getS(tabId) { return (await chrome.storage.session.get(key(tabId)
 async function setS(tabId, patch) { const s = { ...(await getS(tabId)), ...patch }; await chrome.storage.session.set({ [key(tabId)]: s }); return s; }
 let profileCache = { at: 0, profile: null };
 async function profile(fresh = false) { if (!fresh && Date.now() - profileCache.at < 120000 && profileCache.profile) return profileCache.profile; const j = await json("/api/autofill/profile"); profileCache = { at: Date.now(), profile: j.profile }; return j.profile; }
+// LinkedIn and Indeed show many jobs in one tab: the site's job id says which job you are on.
+const jobKey = (u) => { try { const x = new URL(u);
+  if (/(^|\.)linkedin\.com$/.test(x.hostname)) { const id = x.pathname.match(/\/jobs\/view\/(?:[^/]*?-)?(\d{6,})(?:\/|$)/)?.[1] || x.searchParams.get("currentJobId"); return id ? `li:${id}` : ""; }
+  if (/(^|\.)indeed\.com$/.test(x.hostname)) { const id = x.searchParams.get("jk") || x.searchParams.get("vjk"); return id ? `in:${id}` : ""; }
+} catch { /* not a URL */ } return ""; };
+async function match(tabId, url, title) {
+  const m = await json(`/api/autofill/match?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title || "")}`);
+  return setS(tabId, { matches: m.matches, confident: m.confident, jobId: m.confident ? m.matches[0].id : null, linked: null, jobKey: jobKey(url) });
+}
 const site = (u) => { try { return new URL(u).hostname.split(".").slice(-2).join("."); } catch { return ""; } };
 
 async function start(tab) {
@@ -23,15 +32,16 @@ async function start(tab) {
   if (!token) { chrome.runtime.openOptionsPage(); return; }
   if (!/^https?:/.test(tab.url || "")) return;
   let s = await getS(tab.id);
+  const k = jobKey(tab.url);
+  // Same tab, different LinkedIn/Indeed job: forget the previous job and look this one up.
+  if (k && s.jobKey !== k) s = await setS(tab.id, { jobId: null, matches: [], confident: false, linked: null, jobKey: k });
   if (!s.jobId) {
-    try {
-      const m = await json(`/api/autofill/match?url=${encodeURIComponent(tab.url)}&title=${encodeURIComponent(tab.title || "")}`);
-      s = await setS(tab.id, { matches: m.matches, confident: m.confident, jobId: m.confident ? m.matches[0].id : (s.jobId || null), linked: null });
-    } catch { /* panel shows the error from session */ }
+    try { s = await match(tab.id, tab.url, tab.title); } catch { /* panel shows the error from session */ }
   }
   // "Apply on company website" from Naukri, LinkedIn, Indeed…: the employer's page opens in a new tab. Link it to the job
   // you had open in the tab that opened it, or else to the job you saved in the last 45 minutes. You can change it in the panel.
-  if (!s.jobId) {
+  // A LinkedIn/Indeed job page is the job itself: never borrow the job from another tab or a recent save.
+  if (!s.jobId && !k) {
     const opener = tab.openerTabId ? await getS(tab.openerTabId) : {};
     const { lastSaved } = await chrome.storage.session.get("lastSaved");
     const pick = opener.jobId ? { ...(opener.matches || []).find((x) => x.id === opener.jobId), id: opener.jobId, via: "opener" }
@@ -65,6 +75,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         case "rememberAll": await chrome.tabs.sendMessage(tabId, { cmd: "remember", jobId: msg.jobId, url: msg.url }).catch(() => {}); return reply({ ok: true });
         case "recall": return reply({ ok: true, ...(await json("/api/autofill/recall", { method: "POST", body: JSON.stringify({ questions: msg.questions }) })) });
         case "remember": return reply({ ok: true, ...(await json("/api/autofill/remember", { method: "POST", body: JSON.stringify({ job_id: msg.jobId || null, page_url: msg.url || null, answers: msg.answers }) })) });
+        case "rematch": { if (!tabId) return reply({ ok: false }); await setS(tabId, { jobId: null, matches: [], confident: false, linked: null }); const s = await match(tabId, msg.url, sender.tab?.title).catch(() => getS(tabId)); return reply({ ok: true, jobId: s.jobId || null }); }
         case "setJob": { await setS(tabId, { jobId: msg.jobId, confident: false }); await chrome.tabs.sendMessage(tabId, { cmd: "job", jobId: msg.jobId }); return reply({ ok: true }); }
         case "search": { const m = await json(`/api/autofill/match?q=${encodeURIComponent(msg.q)}`); const s = await getS(tabId); const keep = (s.matches || []).filter((x) => x.id === s.jobId); await setS(tabId, { matches: [...keep, ...m.matches.filter((x) => x.id !== s.jobId)] }); return reply({ ok: true, matches: [...keep, ...m.matches.filter((x) => x.id !== s.jobId)] }); }
         case "answers": { const j = await json("/api/autofill/answers", { method: "POST", body: JSON.stringify({ job_id: msg.jobId || null, page_url: msg.url, manual: msg.manual === true, questions: msg.questions }) }); return reply(j); }

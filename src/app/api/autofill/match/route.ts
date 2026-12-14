@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { autofillAuth } from "@/lib/autofill-auth";
+import { normalizeUrl, siteJobId } from "@/lib/stages";
 export const dynamic = "force-dynamic";
 /** Find the Company Records job for the page the extension is on: exact link first, then same site + company/title words. */
 export async function GET(req: Request) {
@@ -17,12 +18,22 @@ export async function GET(req: Request) {
   let u: URL; try { u = new URL(q.get("url") ?? ""); } catch { return NextResponse.json({ error: "Invalid url" }, { status: 400 }); }
   const bare = (s: string) => s.replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
   const text = `${q.get("title") ?? ""} ${q.get("company") ?? ""} ${u.pathname.replace(/[-_/]+/g, " ")}`.toLowerCase();
+  // LinkedIn/Indeed: the site's job id decides, whatever page it is on (search results, a shared link...). Jobs at any stage count,
+  // so a job you already applied to is recognised instead of looking new.
+  const sj = siteJobId(u);
+  let canon = ""; try { canon = bare(normalizeUrl(u.href)); } catch { canon = ""; }
+  if (sj) {
+    const [hit] = await sql`select j.id, j.title, c.name as company, j.stage, j.platform from jobs j join companies c on c.id=j.company_id
+      where not j.archived and ((j.platform = ${sj.platform} and j.external_id = ${sj.id}) or lower(j.url) = ${canon} or lower(j.apply_url) = ${canon})
+      order by j.updated_at desc limit 1`;
+    if (hit) return NextResponse.json({ matches: [{ ...hit, score: 100 }], confident: true });
+  }
   const rows = await sql`select j.id, j.title, c.name as company, j.url, j.apply_url, j.stage, j.platform from jobs j join companies c on c.id=j.company_id
-    where not j.archived and j.stage in ('saved','verify','tailoring','ready','blocked','applied') limit 2000`;
+    where not j.archived and j.stage in ('saved','verify','tailoring','ready','blocked','applied') limit 5000`;
   const ext = u.pathname.match(/\d{6,}/g) ?? [];
   const scored = rows.map((r) => {
     const links = [r.url, r.apply_url].filter(Boolean).map((x: string) => bare(x));
-    let s = links.includes(bare(u.href)) ? 100 : 0;
+    let s = links.includes(bare(u.href)) || (canon && links.includes(canon)) ? 100 : 0;
     if (!s && ext.some((e) => links.some((l) => l.includes(e)))) s = 90;
     const comp = String(r.company).toLowerCase().replace(/\b(pvt|private|ltd|limited|inc|technologies|solutions|india)\b/g, "").trim();
     if (comp.length >= 3 && text.includes(comp.split(/\s+/)[0])) s += 30;

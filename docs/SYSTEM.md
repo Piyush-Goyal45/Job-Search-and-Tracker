@@ -302,6 +302,9 @@ flowchart TD
   R --> N["Next form with the same question:<br/>filled for you"]
 ```
 
+- **The question is asked inside the panel** ("Mark this job as Applied in your dashboard?" with Yes / Cancel), not in a Chrome pop-up, so nothing says "www.linkedin.com says".
+- **The panel then keeps showing it:** the Job box reads "Company — Title (Applied)", a green line says "✓ Applied in your dashboard (applied 15 Dec)", and the button turns into a greyed-out "Applied ✓". A job you open later at Applied or a later stage (Interview, Offer…) shows the same way, so you can't mark it twice by mistake.
+
 ---
 
 ## 10. How Claude runs on your laptop

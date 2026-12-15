@@ -4,6 +4,10 @@
   // never act inside third-party widgets (captchas, payment, video, analytics frames)
   if (window !== window.top && /(^|\.)(recaptcha\.net|hcaptcha\.com|google\.com|googleapis\.com|gstatic\.com|stripe\.com|doubleclick\.net|youtube\.com|vimeo\.com|facebook\.com|twitter\.com|cloudflare\.com|challenges\.cloudflare\.com)$/.test(location.hostname)) return;
   const C = globalThis.DotCore;
+  // Stages at or after Applied: the panel shows "✓ … in your dashboard" and the Mark applied button is switched off.
+  const DONE_STAGES = ["applied", "screening", "interview", "offer", "rejected", "ghosted"];
+  const stageName = (st) => (st ? String(st).charAt(0).toUpperCase() + String(st).slice(1) : "");
+  const shortDate = (d) => { if (!d) return ""; const t = new Date(d); return isNaN(t) ? "" : t.toLocaleDateString("en-GB", { day: "numeric", month: "short" }); };
   const VERSION = (() => { try { return chrome.runtime.getManifest?.()?.version || ""; } catch { return ""; } })();
   const isTop = window === window.top;
   const S = { started: false, items: [], processed: new WeakSet(), touched: new WeakSet(), setBy: new WeakMap(), observer: null, timer: null, profile: null, jobId: null, frameId: null, busy: false, resume: null, fixedOnly: false };
@@ -333,7 +337,7 @@
       this.host.style.cssText = "all:initial;position:fixed;top:12px;right:12px;z-index:2147483647;";
       this.root = this.host.attachShadow({ mode: "open" });
       this.root.innerHTML = `<style>${CSS_TEXT}</style><div class="p"><header><b>dot</b> Apply Assistant <span class="plat"></span> ${VERSION ? `<small class="ver" title="Extension version">v${esc(VERSION)}</small>` : ""}<button class="x" title="Close and stop">✕</button></header>
-        <div class="job"></div><div class="sum"><span class="y">Not started. Pick the job, then press Start.</span></div><div class="err"></div><div class="list"></div>
+        <div class="job"></div><div class="sum"><span class="y">Not started. Pick the job, then press Start.</span></div><div class="err"></div><div class="ask" hidden></div><div class="list"></div>
         <footer><button class="startbtn primary">Start</button><button class="rescan" hidden>Fill new fields</button><button class="capture" title="Send this form's structure (no answers) to dot">Capture for dot</button><button class="applied primary">Mark applied</button></footer>
         <p class="foot">Press <b>Start</b> to fill what is on screen once. dot then leaves the page alone: it does not watch it, and it never changes a field you edited. Press <b>✕</b> to close. dot never presses Submit.</p></div>`;
       document.documentElement.appendChild(this.host);
@@ -346,13 +350,18 @@
         if (!this.session?.jobId) {
           const job = await readJobNow();
           if (!job.title || !job.company) { this.toast("This job isn't in your dashboard yet. Press Save this job, check the details, then Mark applied."); this.showSave(job); return; }
-          if (!confirm(`This job isn't in your dashboard yet.\n\nSave “${job.company} — ${job.title}” and mark it Applied? Only do this after you have submitted the application.`)) return;
+          if (!(await this.ask(`This job isn't in your dashboard yet. Save “${job.company} — ${job.title}” and mark it Applied? Only do this after you have submitted the application.`, "Yes, save and mark applied"))) return;
           const saved = await send({ cmd: "saveJob", job: this.payload(job) });
           if (!saved?.ok) { this.toast(saved?.error || "Couldn’t save the job"); return; }
           this.session = await send({ cmd: "session" }); this.renderJob();
-        } else if (!confirm("Mark this job as Applied in Company Records? Only do this after you have submitted the application.")) return;
+        } else if (!(await this.ask("Mark this job as Applied in your dashboard? Only do this after you have submitted the application.", "Yes, mark applied"))) return;
         const r = await send({ cmd: "applied", jobId: this.session.jobId, url: location.href });
-        this.toast(r?.ok ? (r.changed ? "Marked Applied in the dashboard" : `Already ${r.stage}`) : r?.error || "Couldn’t update the dashboard");
+        if (r?.ok) {   // show the new stage in the panel straight away, and keep it there
+          const id = this.session.jobId;
+          this.session.matches = (this.session.matches || []).map((m) => m.id === id ? { ...m, stage: r.stage, applied_at: r.applied_at ?? m.applied_at ?? new Date().toISOString() } : m);
+          this.renderJob();
+        }
+        this.toast(r?.ok ? (r.changed ? "Marked Applied in your dashboard" : `Already ${stageName(r.stage)} in your dashboard`) : r?.error || "Couldn’t update the dashboard");
         if (r?.ok) send({ cmd: "rememberAll", jobId: this.session.jobId, url: location.href });   // what you typed yourself is filled for you next time
       };
       this.session = await send({ cmd: "session" });
@@ -361,13 +370,29 @@
     remove() { this.host?.remove(); this.host = null; },
     async refresh() { if (!this.root) return; this.session = await send({ cmd: "session" }); this.renderJob(); },
     error(t) { this.mount().then(() => { this.root.querySelector(".err").textContent = t; }); },
+    /** A yes/cancel question inside the panel (instead of Chrome's "www.site.com says" pop-up). Resolves true on yes. */
+    ask(text, yes) {
+      const box = this.root.querySelector(".ask");
+      box.innerHTML = `<p>${esc(text)}</p><button class="yes primary">${esc(yes)}</button><button class="no">Cancel</button>`;
+      box.hidden = false;
+      return new Promise((res) => {
+        const done = (v) => { box.hidden = true; box.innerHTML = ""; res(v); };
+        box.querySelector(".yes").onclick = () => done(true);
+        box.querySelector(".no").onclick = () => done(false);
+      });
+    },
     toast(t) { const e = this.root.querySelector(".err"); e.textContent = t; e.classList.add("ok"); setTimeout(() => { e.textContent = ""; e.classList.remove("ok"); }, 4000); },
     renderJob() {
       const s = this.session || {}; const box = this.root.querySelector(".job");
-      const opts = (s.matches || []).map((m) => `<option value="${m.id}" ${m.id === s.jobId ? "selected" : ""}>${esc(m.company)} — ${esc(m.title)}</option>`).join("");
+      const opts = (s.matches || []).map((m) => `<option value="${m.id}" ${m.id === s.jobId ? "selected" : ""}>${esc(m.company)} — ${esc(m.title)}${m.stage ? ` (${stageName(m.stage)})` : ""}</option>`).join("");
+      const cur = (s.matches || []).find((m) => m.id === s.jobId);
+      const done = Boolean(s.jobId && cur && DONE_STAGES.includes(cur.stage));
+      const btn = this.root.querySelector(".applied");
+      if (btn) { btn.disabled = done; btn.textContent = done ? "Applied ✓" : "Mark applied"; }
       box.innerHTML = `<label>Job <select class="jobsel"><option value="">${s.jobId ? "" : "Pick the job for this form…"}</option>${opts}</select></label>
         <div class="srch"><input class="q" placeholder="Search your jobs (company or title)"><button class="go">Find</button></div>
         <small>${s.jobId ? (s.linked === "opener" ? "Linked to the job from the tab that opened this page. Change it if that's wrong." : s.linked === "recent" ? "Linked to the job you saved a few minutes ago. Change it if that's wrong." : s.confident ? "Matched to this page automatically." : "Chosen job. Answers and resume use it.") : "Without a job, answers stay general and your default resume is used."}</small>
+        ${done ? `<div class="done">✓ ${esc(stageName(cur.stage))} in your dashboard${shortDate(cur.applied_at) ? ` (applied ${esc(shortDate(cur.applied_at))})` : ""}</div>` : ""}
         ${s.jobId ? "" : `<button class="savejob">Save this job</button>`}<div class="saveform" hidden></div>`;
       const sel = box.querySelector(".jobsel");
       sel.onchange = async () => { await send({ cmd: "setJob", jobId: sel.value || null }); this.session = await send({ cmd: "session" }); this.renderJob(); this.toast("Job set. After Start, press Fill new fields to rewrite answers for it."); };
@@ -437,6 +462,7 @@
   .saveform{display:flex;flex-direction:column;gap:4px;border:1px dashed #c7d2fe;border-radius:10px;padding:6px 8px;background:#f8fafc}.savejob{align-self:flex-start}
   .sum{display:flex;flex-wrap:wrap;gap:4px;padding:6px 12px}.sum span{border-radius:999px;padding:1px 8px;font-size:11px}
   .g{background:#ecfdf5;color:#047857}.b{background:#eff6ff;color:#1d4ed8}.v{background:#f5f3ff;color:#6d28d9}.y{background:#fffbeb;color:#b45309}.r{background:#fef2f2;color:#b91c1c}
+  .ask{margin:6px 12px;padding:8px;border:1px solid #c7d2fe;background:#eef2ff;border-radius:8px}.ask p{margin:0 0 6px}.done{margin-top:6px;padding:5px 8px;border-radius:6px;background:#ecfdf5;color:#047857;font-weight:600}button:disabled{opacity:.6;cursor:default}
   .err{padding:0 12px;color:#b91c1c;min-height:0}.err.ok{color:#047857}.err:not(:empty){padding:6px 12px}
   .list{overflow:auto;padding:4px 8px 8px;flex:1}.none{color:#64748b;padding:8px}
   .row{border-left:4px solid #94a3b8;background:#f8fafc;border-radius:8px;padding:6px 8px;margin:6px 0}

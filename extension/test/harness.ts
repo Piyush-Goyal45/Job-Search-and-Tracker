@@ -28,7 +28,7 @@ function stub({ profile, pdf }: { profile: unknown; pdf: string }) {
     const fid = T.__frames.indexOf(me);
     T.__log.push(msg.cmd);
     switch (msg.cmd) {
-      case "session": return { ok: true, profile: T.__profile, jobId: "11111111-1111-4111-8111-111111111111", matches: [{ id: "11111111-1111-4111-8111-111111111111", company: "Sifars Labs", title: "Software Engineer", platform: "LinkedIn" }], confident: true };
+      case "session": if (T.__session) return { ok: true, profile: T.__profile, ...T.__session }; return { ok: true, profile: T.__profile, jobId: "11111111-1111-4111-8111-111111111111", matches: [{ id: "11111111-1111-4111-8111-111111111111", company: "Sifars Labs", title: "Software Engineer", platform: "LinkedIn" }], confident: true };
       case "answers":
         T.__questions.push(...msg.questions);
         if (T.__answerGate) await T.__answerGate;

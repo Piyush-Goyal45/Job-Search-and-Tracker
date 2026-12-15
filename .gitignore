@@ -50,3 +50,6 @@ next-env.d.ts
 __pycache__/
 *.pyc
 .vercel
+
+# private session handoff (see CLAUDE.md)
+/HANDOFF.md

@@ -97,7 +97,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           await json("/api/autofill/capture", { method: "POST", body: JSON.stringify({ page_url: sender.tab.url, job_id: s.jobId || null, fields }) });
           return reply({ ok: true, count: fields.length });
         }
-        case "applied": { const j = await json("/api/autofill/applied", { method: "POST", body: JSON.stringify({ job_id: msg.jobId, page_url: msg.url }) }); return reply({ ok: true, ...j }); }
+        case "applied": {
+          const j = await json("/api/autofill/applied", { method: "POST", body: JSON.stringify({ job_id: msg.jobId, page_url: msg.url }) });
+          const s = await getS(tabId);
+          await setS(tabId, { matches: (s.matches || []).map((m) => m.id === msg.jobId ? { ...m, stage: j.stage, applied_at: j.applied_at ?? m.applied_at ?? null } : m) });
+          return reply({ ok: true, ...j });
+        }
         case "ping": return reply({ ok: true, ...(await json("/api/autofill/profile").then(() => ({ connected: true }))) });
         default: return reply({ ok: false, error: "unknown command" });
       }

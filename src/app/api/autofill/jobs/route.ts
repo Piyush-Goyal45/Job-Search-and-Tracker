@@ -16,7 +16,7 @@ const S = z.object({
   salary: z.string().trim().max(300).optional(),
   posted: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
   jd_text: z.string().max(60000).optional(),
-  found: z.enum(["structured", "page", "linkedin"]).optional(),
+  found: z.enum(["structured", "page", "linkedin", "linkedin-page"]).optional(),
 });
 
 /**

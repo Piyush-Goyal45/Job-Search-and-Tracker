@@ -4,6 +4,7 @@
   // never act inside third-party widgets (captchas, payment, video, analytics frames)
   if (window !== window.top && /(^|\.)(recaptcha\.net|hcaptcha\.com|google\.com|googleapis\.com|gstatic\.com|stripe\.com|doubleclick\.net|youtube\.com|vimeo\.com|facebook\.com|twitter\.com|cloudflare\.com|challenges\.cloudflare\.com)$/.test(location.hostname)) return;
   const C = globalThis.DotCore;
+  const VERSION = (() => { try { return chrome.runtime.getManifest?.()?.version || ""; } catch { return ""; } })();
   const isTop = window === window.top;
   const S = { started: false, items: [], processed: new WeakSet(), touched: new WeakSet(), setBy: new WeakMap(), observer: null, timer: null, profile: null, jobId: null, frameId: null, busy: false, resume: null, fixedOnly: false };
   globalThis.__dotApply = S;
@@ -30,13 +31,26 @@
    */
   async function readJobNow() {
     const id = C.linkedinJobId();
+    let why = "";
     if (id) {
-      try {
-        const r = await fetch(`/jobs-guest/jobs/api/jobPosting/${id}`, { credentials: "omit" });
-        if (r.ok) { const j = C.parseLinkedInGuest(await r.text(), id); if (j.title && j.company) return j; }
-      } catch { /* fall back to reading the page */ }
+      // LinkedIn sometimes answers "429: too many requests" when several job pages are read close together: wait and try once more.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const r = await fetch(`/jobs-guest/jobs/api/jobPosting/${id}`, { credentials: "omit" });
+          if (r.ok) {
+            const j = C.parseLinkedInGuest(await r.text(), id);
+            if (j.title && j.company) return j;
+            why = "LinkedIn's job page had no title or company"; break;
+          }
+          why = r.status === 429 ? "LinkedIn's job page was busy (HTTP 429)" : `LinkedIn's job page answered HTTP ${r.status}`;
+          if (r.status !== 429) break;
+        } catch { why = "LinkedIn's job page could not be reached"; break; }
+        if (attempt === 0) await C.sleep(2000);
+      }
     }
-    return C.readJob();
+    const job = C.readJob();
+    if (why) job.why = why;
+    return job;
   }
 
   const send = (msg) => new Promise((resolve) => {
@@ -318,7 +332,7 @@
       this.host = document.createElement("div"); this.host.id = "dot-apply-panel-host";
       this.host.style.cssText = "all:initial;position:fixed;top:12px;right:12px;z-index:2147483647;";
       this.root = this.host.attachShadow({ mode: "open" });
-      this.root.innerHTML = `<style>${CSS_TEXT}</style><div class="p"><header><b>dot</b> Apply Assistant <span class="plat"></span><button class="x" title="Close and stop">✕</button></header>
+      this.root.innerHTML = `<style>${CSS_TEXT}</style><div class="p"><header><b>dot</b> Apply Assistant <span class="plat"></span> ${VERSION ? `<small class="ver" title="Extension version">v${esc(VERSION)}</small>` : ""}<button class="x" title="Close and stop">✕</button></header>
         <div class="job"></div><div class="sum"><span class="y">Not started. Pick the job, then press Start.</span></div><div class="err"></div><div class="list"></div>
         <footer><button class="startbtn primary">Start</button><button class="rescan" hidden>Fill new fields</button><button class="capture" title="Send this form's structure (no answers) to dot">Capture for dot</button><button class="applied primary">Mark applied</button></footer>
         <p class="foot">Press <b>Start</b> to fill what is on screen once. dot then leaves the page alone: it does not watch it, and it never changes a field you edited. Press <b>✕</b> to close. dot never presses Submit.</p></div>`;
@@ -370,7 +384,7 @@
       const f = this.root.querySelector(".saveform"); if (!f) return;
       this.draftJob = job;
       f.hidden = false;
-      f.innerHTML = `<small>${job.found === "structured" ? "Read from the page's job data." : job.found === "linkedin" ? "Read from LinkedIn's job page." : "Read from the page heading: check these."} ${job.jd_text ? `Description: ${job.jd_text.length.toLocaleString()} characters.` : "No description found."}</small>
+      f.innerHTML = `<small>${job.found === "structured" ? "Read from the page's job data." : job.found === "linkedin" ? "Read from LinkedIn's job page." : job.found === "linkedin-page" ? `Read from this LinkedIn page${job.why ? ` (${esc(job.why)})` : ""}: check these.` : `Read from the page heading${job.why ? ` (${esc(job.why)})` : ""}: check these.`} ${job.jd_text ? `Description: ${job.jd_text.length.toLocaleString()} characters.` : "No description found."}</small>
         <label>Title <input class="t" value="${esc(job.title)}"></label><label>Company <input class="c" value="${esc(job.company)}"></label>
         <label>Location <input class="l" value="${esc(job.location)}" placeholder="${job.remote ? "Remote" : "City"}"></label>
         ${job.salary ? `<small>Salary: ${esc(job.salary)}</small>` : ""}<button class="dosave primary">Save to dashboard</button>`;
@@ -416,6 +430,7 @@
   .p{font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;width:380px;max-height:calc(100vh - 24px);display:flex;flex-direction:column;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 12px 40px rgba(15,23,42,.22);overflow:hidden}
   header{display:flex;align-items:center;gap:6px;padding:10px 12px;background:#4f46e5;color:#fff;font-size:14px}
   header .plat{font-size:11px;background:rgba(255,255,255,.2);border-radius:6px;padding:1px 6px}
+  header .ver{font-size:10px;opacity:.75;font-weight:400}
   header .x{margin-left:auto;background:transparent;border:0;color:#fff;font-size:15px;cursor:pointer}
   .job{padding:8px 12px;border-bottom:1px solid #f1f5f9;display:flex;flex-direction:column;gap:4px}.job select,.job input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:5px 6px;font:inherit}
   .job label{display:flex;flex-direction:column;gap:2px;font-weight:600}.job small{color:#64748b}.srch{display:flex;gap:4px}.srch input{flex:1}

@@ -118,3 +118,43 @@ test("LinkedIn page fallback keeps the standard job link, not the search address
   const j = await page.evaluate(() => (window as any).DotCore.readJob(document, new URL("https://www.linkedin.com/jobs/search-results/?currentJobId=4499969413&keywords=AI")));
   expect(j.url).toBe("https://www.linkedin.com/jobs/view/4499969413");
 });
+
+// Made-up job in the shape of a logged-in LinkedIn search page: scrambled class names, a job list on the left whose items are
+// buttons, and the job panel whose title links to /jobs/view/<id>. Used when LinkedIn's public job page answers 429.
+const loggedIn = (id: string, opts: { company?: boolean } = {}) => `<html><head><title>AI | LinkedIn</title></head><body>
+  <div class="x9a1"><button class="x9b2"><p class="x9c3"><span>Other Job In List</span></p><p>Other Co</p></button></div>
+  <div class="x9d4">
+    ${opts.company === false ? "" : `<a class="x9e5" href="https://www.linkedin.com/company/acme/life/" aria-label="Company, Acme Robotics."><span>Acme Robotics</span></a>`}
+    <div class="x9f6"><p class="x9g7"><a class="x9h8" href="https://www.linkedin.com/jobs/view/${id}/?trackingId=abc">Junior AI Engineer</a></p></div>
+    <div class="x9k1"></div><div class="x9i9"><p class="x9j0"><span>Pune, Maharashtra, India</span><span> · </span><span>3 days ago</span><span> · </span><span>49 people clicked apply</span></p></div>
+    <div data-testid="expandable-text-box">Build LLM agents with Python and RAG for enterprise customers. ${"More detail. ".repeat(30)}</div>
+  </div></body></html>`;
+
+test("LinkedIn logged-in page: when the public job page is busy, the job panel is read from stable markers", async ({ page }) => {
+  await page.setContent(loggedIn("4501444317"));
+  await page.addScriptTag({ content: core });
+  const j = await page.evaluate(() => (window as any).DotCore.readJob(document, new URL("https://www.linkedin.com/jobs/search-results/?currentJobId=4501444317&keywords=AI")));
+  expect(j).toMatchObject({ found: "linkedin-page", url: "https://www.linkedin.com/jobs/view/4501444317", platform: "linkedin",
+    title: "Junior AI Engineer", company: "Acme Robotics", location: "Pune, Maharashtra, India", applicants: "49 people clicked apply" });
+  expect(j.posted).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(j.jd_text).toContain("Build LLM agents");
+});
+
+test("LinkedIn logged-in page: the panel for another job id, or no company marker, is not trusted", async ({ page }) => {
+  await page.setContent(loggedIn("4501444317"));
+  await page.addScriptTag({ content: core });
+  const other = await page.evaluate(() => (window as any).DotCore.readJob(document, new URL("https://www.linkedin.com/jobs/search-results/?currentJobId=4426218663")));
+  expect(other.found).toBe("page");
+  await page.setContent(loggedIn("4501444317", { company: false }));
+  await page.addScriptTag({ content: core });
+  const noCo = await page.evaluate(() => (window as any).DotCore.readJob(document, new URL("https://www.linkedin.com/jobs/search-results/?currentJobId=4501444317")));
+  expect(noCo.found).toBe("page");
+});
+
+test("posted age: minutes, reposted days, weeks; nothing for text without an age", async ({ page }) => {
+  await page.setContent("<html></html>");
+  await page.addScriptTag({ content: core });
+  const r = await page.evaluate(() => ["22 minutes ago", "Reposted 5 days ago", "2 weeks ago", "1 month ago", "Promoted by hirer"].map((t) => (window as any).DotCore.agoToDate(t)));
+  const day = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  expect(r).toEqual([day(0), day(5), day(14), day(30), ""]);
+});

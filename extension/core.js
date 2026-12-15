@@ -1096,6 +1096,46 @@
   }
   const linkedinJobUrl = (id) => `https://www.linkedin.com/jobs/view/${id}`;
 
+  /** "22 minutes ago", "Reposted 5 days ago", "2 weeks ago" -> YYYY-MM-DD ("" when there is no age). */
+  function agoToDate(ago) {
+    const m = String(ago || "").match(/(\d+)\s*(minute|hour|day|week|month)s?\s+ago/i);
+    if (!m) return "";
+    const n = Number(m[1]); const u = m[2].toLowerCase();
+    const days = u === "minute" || u === "hour" ? 0 : u === "day" ? n : u === "week" ? n * 7 : n * 30;
+    return new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  }
+
+  /**
+   * Second way to read a LinkedIn job, used when LinkedIn's public job page is busy (HTTP 429) or unreachable: the logged-in
+   * page itself. Its class names are scrambled and change often, so only stable markers are used: the job panel's title is
+   * the link to /jobs/view/<id>, the company is the element labelled "Company, <name>.", and the description is the
+   * "expandable-text-box". The line under the title reads "India · 22 minutes ago · 49 people clicked apply".
+   */
+  function readLinkedInPage(doc, id) {
+    if (!id) return null;
+    const link = [...doc.querySelectorAll(`a[href*="/jobs/view/${id}"]`)].find((a) => squash(a.textContent));
+    const title = link ? dedupe(squash(link.textContent)) : "";
+    const label = doc.querySelector('[aria-label^="Company, "]')?.getAttribute("aria-label")
+      || doc.querySelector('img[alt^="Company logo for, "]')?.getAttribute("alt")?.replace(/^Company logo for, /, "Company, ") || "";
+    const company = squash(label.replace(/^Company,\s*/, "").replace(/\.$/, ""));
+    if (!title || !company) return null;
+    // the line under the title: walk up from the title link until a following sibling holds "·"
+    let line = "";
+    for (let el = link, i = 0; el && i < 5 && !line; el = el.parentElement, i++) {
+      for (let next = el.nextElementSibling, k = 0; next && k < 3 && !line; next = next.nextElementSibling, k++) {   // skip empty spacer boxes
+        const t = squash(next.textContent);
+        if (t && t.includes("·") && t.length < 400) line = t;
+      }
+    }
+    const parts = line.split("·").map((x) => squash(x)).filter(Boolean);
+    const location = parts[0] && !/\bago\b|applicant|clicked|people/i.test(parts[0]) ? parts[0] : "";
+    const box = doc.querySelector('[data-testid="expandable-text-box"]');
+    const jd = squash(box?.innerText ?? box?.textContent);
+    return { found: "linkedin-page", url: linkedinJobUrl(id), platform: "linkedin", title: title.slice(0, 300), company: company.slice(0, 200),
+      location: location.slice(0, 200), remote: /\bremote\b/i.test(location + " " + title + " " + jd.slice(0, 1500)), applicant_locations: [], salary: "", employment_type: "",
+      posted: agoToDate(line), applicants: parts.find((x) => /applicant|clicked apply/i.test(x)) || "", jd_text: jd.slice(0, 60000) };
+  }
+
   /**
    * Logged-in LinkedIn pages carry no job data and change their class names often, so the extension reads LinkedIn's public
    * job page for the same id instead (/jobs-guest/jobs/api/jobPosting/<id>), whose layout is stable.
@@ -1109,9 +1149,7 @@
     const criteria = [...doc.querySelectorAll(".description__job-criteria-item")].map((li) => [squash(li.querySelector("h3")?.textContent).toLowerCase(), squash(li.querySelector(".description__job-criteria-text")?.textContent)]);
     const crit = (k) => criteria.find(([h]) => h.includes(k))?.[1] || "";
     const descEl = doc.querySelector(".show-more-less-html__markup, .description__text");
-    const ago = txt(".posted-time-ago__text"); const n = Number(ago.match(/\d+/)?.[0] || 0);
-    const unit = /minute|hour/.test(ago) ? 0 : /day/.test(ago) ? n : /week/.test(ago) ? n * 7 : /month/.test(ago) ? n * 30 : null;
-    const posted = unit == null ? "" : new Date(Date.now() - unit * 864e5).toISOString().slice(0, 10);
+    const posted = agoToDate(txt(".posted-time-ago__text"));
     return { found: "linkedin", url: linkedinJobUrl(id), platform: "linkedin", title: title.slice(0, 300), company: company.slice(0, 200), location: location.slice(0, 200),
       remote: /\bremote\b/i.test(location), applicant_locations: [], salary: txt(".salary, .compensation__salary"), employment_type: crit("employment"),
       seniority: crit("seniority"), posted, applicants: txt(".num-applicants__caption, .num-applicants__figure"),
@@ -1128,6 +1166,8 @@
         applicant_locations: place.applicant, salary: salaryOf(jp), employment_type: [].concat(jp.employmentType || []).join(", "),
         posted: String(jp.datePosted || "").slice(0, 10), jd_text: htmlToText(jp.description, doc).slice(0, 60000) };
     }
+    const fromLinkedIn = readLinkedInPage(doc, linkedinJobId(loc));
+    if (fromLinkedIn) return fromLinkedIn;
     const h1 = squash(doc.querySelector("h1")?.textContent);
     const title = h1 || squash(meta("og:title")) || squash(doc.title);
     let jd = "";
@@ -1139,5 +1179,5 @@
       remote: /\bremote\b/i.test(title + " " + jd.slice(0, 2000)), applicant_locations: [], salary: "", employment_type: "", posted: "", jd_text: jd.slice(0, 60000) };
   }
 
-  globalThis.DotCore = { linkedinJobId, linkedinJobUrl, parseLinkedInGuest, norm, clean, dedupe, platform, formRoot, labelFor, scan, classify, valueFor, matchOption, phoneParts, plan, apply, questionsFor, questionFor, canAsk, questionText, capture, setFile, peekOptions, sleep, visible, textOf, readJob };
+  globalThis.DotCore = { linkedinJobId, linkedinJobUrl, parseLinkedInGuest, readLinkedInPage, agoToDate, norm, clean, dedupe, platform, formRoot, labelFor, scan, classify, valueFor, matchOption, phoneParts, plan, apply, questionsFor, questionFor, canAsk, questionText, capture, setFile, peekOptions, sleep, visible, textOf, readJob };
 })();
